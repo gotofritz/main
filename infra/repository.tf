@@ -1,10 +1,11 @@
 # Repo settings. The repo already exists, so it is imported, not created:
-#   terraform import github_repository.luthor luthor
-# Attributes left out here fall back to provider defaults, which can differ
-# from the current settings, so the existing values are spelled out.
-resource "github_repository" "luthor" {
-  name        = "luthor"
-  description = "A GTD system loosely based on OmniFocus"
+#   terraform import github_repository.miyagi miyagi
+# Attributes left out here fall back to provider defaults, so every setting
+# that matters is spelled out. The first apply moves the repo to squash-only
+# merges, branch deletion on merge and the protect-main ruleset below.
+resource "github_repository" "miyagi" {
+  name        = "miyagi"
+  description = "A personal organiser of programming katas"
   visibility  = "public"
 
   has_issues      = true
@@ -50,7 +51,7 @@ locals {
 
 resource "github_repository_ruleset" "main" {
   name        = "protect-main"
-  repository  = github_repository.luthor.name
+  repository  = github_repository.miyagi.name
   target      = "branch"
   enforcement = "active"
 
@@ -76,7 +77,7 @@ resource "github_repository_ruleset" "main" {
       strict_required_status_checks_policy = true
 
       required_check {
-        context        = "make check-ci"
+        context        = "make qa"
         integration_id = local.github_actions_app_id
       }
       required_check {
