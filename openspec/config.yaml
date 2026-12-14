@@ -1,6 +1,13 @@
 schema: spec-driven
 skillsScope: project
 
+context: |
+  The app's architecture, layers and invariants are in the Architecture
+  section of AGENTS.md; designs must respect them or change them explicitly.
+  Single local user, trusted: no login, no multi-user, web UI on 127.0.0.1.
+  Katas live in an instance folder separate from the app; definitions are
+  files, practice history is SQLite.
+
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.
 # Include constraints an agent cannot infer by reading the code.

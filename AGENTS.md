@@ -3,6 +3,10 @@
 ## Read First
 
 - `README.md` — project overview
+- The Architecture section below
+- `openspec/specs/` — what the app does today; `openspec/changes/` — what is
+  proposed, applied in order: `add-kata-orchestrator`, `add-kata-generation`,
+  `add-kata-hints`
 
 ## Project Rules
 
@@ -10,6 +14,75 @@
 - Use openspec for project specifications
 - Use `make` for workflow discovery (`make help` lists every target); tasks live in `Makefile`
 - Run commands from project root
+
+## Architecture
+
+miyagi is a personal kata orchestrator: one user, on their own machine,
+trusted. It prepares katas, times practice, records outcomes and schedules
+reviews; the user practises in their own editor and shell. Behaviour lives in
+the OpenSpec specs; this section is the shape that holds them together. Until
+the three changes in `openspec/changes/` are built, it describes the target.
+
+### App and instance
+
+The app is this repository, installed once (`uv tool install`). The user's
+katas live in an **instance**, a separate folder (usually its own git repo)
+holding only data:
+
+```
+<instance>/
+  katas/<skillset>/<kata>/      definitions, plain files, checked in
+    kata.toml                   id, title, language, test command
+    steps/NN-<slug>/            PROMPT.md, starter files, tests, .reference/
+  work/<skillset>/<kata>/       practice workspace, gitignored, reseeded per run
+  .miyagi/miyagi.db             practice history (SQLite), checked in
+  .miyagi/settings.toml         LLM provider per job; never keys
+```
+
+Definitions are files so they can be edited by hand and reviewed as diffs;
+history is SQLite so it can be queried and corrected.
+
+### Layers
+
+```
+cli.py, web/       thin: parse input, call a service, render
+services/          the rules: catalogue, sessions, log, schedule, generation, hints
+instance.py        finding an instance, reading and writing kata files
+store.py           SQLite: connection, append-only migrations, queries
+llm/, sources/     providers (Anthropic, OpenAI-compatible) and source readers
+clock.py           injected time
+```
+
+Dependencies point down. The CLI and the web UI never hold a rule of their
+own, so both behave the same.
+
+### Invariants
+
+Easy to break, and not obvious from any one file:
+
+- **Instance and app stay apart.** Nothing the app needs at run time lives in
+  an instance, and nothing about one instance lives in the app.
+- **A `.reference/` folder never leaves the definition** except through
+  `reveal` (and, as context, to the hint provider and `verify`). It is never
+  copied into `work/`, printed by `show`, or rendered by the web UI.
+- **Derived, never stored**: a run's outcome (its worst step) and duration
+  (sum of its attempts), and a kata's box and due date (a fold over its
+  completed runs). Correcting the log corrects them.
+- **History is keyed by the kata's `id` in `kata.toml`**, not its path:
+  moving or deleting a kata keeps its history.
+- **At most one active attempt** across all katas, and one run in progress
+  per kata, enforced by partial unique indexes.
+- **Migrations are append-only.** Never edit one; add one.
+- **miyagi never runs the user's work.** The only code it runs is `verify`
+  (a kata's references against its own tests, in a scratch folder).
+- **LLM calls only from `generate`, `translate`, `hint` and `llm check`**,
+  and a failing provider never changes state or blocks practice. API keys
+  come from the environment only.
+- **The web server binds to `127.0.0.1`** and has no login, by design.
+- **Time comes from the injected clock**, stored as UTC, shown in local time.
+
+Before merging a change to the architecture, boundaries or invariants, update
+this section.
 
 ## Workflow
 
