@@ -1,80 +1,122 @@
 name: CI
 
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches: ["main"]
+  pull_request:
+    branches: ["**"]
 
+# Read-only token by default; only the badge and release jobs widen it.
 permissions:
   contents: read
 
+# A newer push to a PR cancels the run it supersedes. On main every commit
+# finishes, so each one gets a result and badge deploys never overlap.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# Actions are pinned to commit SHAs; Dependabot updates the SHA and the
+# version comment together.
 jobs:
-  # Says whether the change reaches the code. A PR that touches only docs, skills or infra skips the two
-  # expensive jobs below. A skipped job counts as passing for a required check, so `make check-ci` still
-  # reports and the merge is not blocked (a workflow-level `paths:` filter would leave it pending).
-  # AGENTS.md is not on the docs list: `make architecture` checks its code map. Unknown paths run CI.
-  # pr-title.yml is on it: only the title check reads it, and that runs on its own. So are .githooks/ (local
-  # only) and .env_template (a token placeholder for `make infra`): nothing in the build reads them.
-  changes:
-    name: Detect code changes
+  # The job name is the required check in infra/repository.tf.
+  qa:
+    name: make qa
     runs-on: ubuntu-latest
-    outputs:
-      code: ${{ steps.diff.outputs.code }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-      - name: Look for paths that need the build
-        id: diff
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          code=true
-          if [ "$EVENT" = pull_request ]; then
-            if git diff --name-only "$BASE...$HEAD" \
-              | grep -qvE '^(docs/|\.claude/|infra/|LICENSE|README\.md$|CLAUDE\.md$|\.github/workflows/pr-title\.yml$|\.githooks/|\.env_template$)'; then
-              code=true
-            else
-              code=false
-            fi
-          fi
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "Code changed: $code"
+          persist-credentials: false
 
-  linux:
-    name: make test-linux
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: uv sync --locked --all-groups
+
+      - name: Run QA
+        run: make qa
+
+      - name: Build coverage badge
+        if: success() && github.event_name == 'push'
+        run: make coverage-badge
+
+      - name: Upload coverage badge
+        if: success() && github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-badge
+          path: badge-out/coverage.json
+          if-no-files-found: error
+
+  # Runs no code of its own: it only publishes the JSON the qa job wrote.
+  badge:
+    needs: qa
+    if: needs.qa.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    container: swift:6.2@sha256:27e5cc21c07d96c69772d5ac5051c96fbb5c0ea4732ffcc598f173d8a29e4670
+    timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
-      - name: Install make
-        run: apt-get update && apt-get install -y make git
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build and test the package
-        run: make test-linux
+      - name: Download coverage badge
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-badge
+          path: badge-out
 
-  check:
-    name: make check-ci
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: macos-26
+      - name: Deploy coverage badge
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./badge-out
+          publish_branch: badges
+          keep_files: true
+          user_name: 'github-actions[bot]'
+          user_email: 'github-actions[bot]@users.noreply.github.com'
+
+  # Runs no project code: when a push to main carries a version that has no
+  # release yet, it tags that commit v<version> and publishes the version's
+  # CHANGELOG.md section as the release notes. `make release` starts the PR.
+  release:
+    needs: qa
+    if: needs.qa.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Select the pinned Xcode
-        # The major version is pinned in .xcode-version; the runner image's default Xcode lags behind.
-        run: sudo xcode-select -s "$(scripts/select-xcode.sh)"
-      - name: Toolchain
+        with:
+          persist-credentials: false
+
+      - name: Publish a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          swift --version
-          xcodebuild -version
-      - name: Install pinned tools
-        run: make tools
-      - name: Check
-        run: make check-ci
+          version=$(sed -n '/^\[project\]/,/^\[/ s/^version = "\(.*\)"$/\1/p' pyproject.toml)
+          tag="v$version"
+          if [ "$version" = "0.0.0" ]; then
+            echo "Nothing released yet: run make release"
+            exit 0
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "$tag is already released"
+            exit 0
+          fi
+          awk -v tag="$tag" '$1 == "##" && $2 == tag { found = 1; next } found && /^## / { exit } found' \
+            CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
+            echo "CHANGELOG.md has no section for $tag" >&2
+            exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
