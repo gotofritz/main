@@ -104,8 +104,8 @@ jobs:
         run: |
           version=$(sed -n '/^\[project\]/,/^\[/ s/^version = "\(.*\)"$/\1/p' pyproject.toml)
           tag="v$version"
-          if [ "$version" = "0.0.0" ]; then
-            echo "Nothing released yet: run make release"
+          if [ ! -f CHANGELOG.md ]; then
+            echo "No CHANGELOG.md yet: make release writes the first one"
             exit 0
           fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
