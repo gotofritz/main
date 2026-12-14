@@ -14,6 +14,94 @@ With so much happening in the tech landscape, engineers often find themselves fo
 
 ---
 
+## Usage
+
+miyagi prepares katas, times your practice, records how it went and tells
+you what to practise next. You practise in your own editor and shell; miyagi
+never runs your work.
+
+Install it once with `uv tool install .` (from a clone of this repository).
+
+### Instances and katas
+
+Your katas live in an **instance**, a folder of its own (make it a git repo):
+
+```bash
+miyagi init my-katas && cd my-katas
+miyagi new python/fizzbuzz --language python --test-command pytest \
+  --description "Classic warm-up"
+miyagi step add python/fizzbuzz evaluate      # or --at 1 for a position
+miyagi step mv python/fizzbuzz 2 1            # renumbers the others
+miyagi step rm python/fizzbuzz 2              # a kata keeps at least one step
+miyagi check                                  # report broken definitions
+miyagi list [skillset]                        # katas, practice and schedule
+miyagi show python/fizzbuzz
+miyagi mv python/fizzbuzz rust/fizzbuzz       # history follows the kata's id
+miyagi rm rust/fizzbuzz [--yes]               # history is kept
+```
+
+Commands find the instance from `--root`, then `MIYAGI_ROOT`, then the
+nearest folder holding `.miyagi/`.
+
+A kata is plain files, editable by hand:
+
+```
+katas/<skillset>/<kata>/
+  kata.toml                  id, title, description, language, test_command
+  steps/01-parse/PROMPT.md   what to do, plus starter files and tests
+  steps/01-parse/.reference/ a reference implementation, kept hidden
+work/<skillset>/<kata>/      where you practise (gitignored)
+.miyagi/miyagi.db            practice history (SQLite)
+```
+
+Names are lower-case kebab-case. Do not change a kata's `id`: its history
+is keyed by it.
+
+### Practising
+
+```bash
+miyagi start python/fizzbuzz [--timebox 25m]  # continue, next step, or a new run
+miyagi pause / miyagi resume
+miyagi park                                   # stop for today, keep the step
+miyagi status                                 # time so far, timebox left or overrun
+miyagi reveal                                 # show the step's reference (recorded)
+miyagi done easy|normal|hard|wrong [--note "..."]
+miyagi abandon [kata] [--run]                 # drop the attempt, or the whole run
+```
+
+`start` empties the workspace for a new run, then copies in each step's
+starter files, tests and `PROMPT.md` on top of your work. A timebox is a
+target: the clock keeps running until you park or finish. A run's outcome is
+its worst step.
+
+### Log and schedule
+
+```bash
+miyagi log [skillset | skillset/kata] [--limit N | --all]
+miyagi log add python/fizzbuzz easy --duration 25m [--at 2026-12-01T18:00] [--note "..."]
+miyagi log edit 42.2 --outcome easy [--duration 20m] [--note "..."]   # 42 if one result
+miyagi log rm 42 [--yes]
+miyagi stats [skillset]
+miyagi next [skillset] [-n 5]
+```
+
+Each completed run moves the kata between five boxes reviewed after 1, 3, 7,
+14 and 30 days: `wrong` back to box 1, `hard` stays, `normal` up one, `easy`
+up two. The box and due date are worked out from the log, so correcting the
+log corrects them. `next` lists runs in progress first (parked ones first),
+then what is due, then katas never practised.
+
+### Web UI
+
+```bash
+miyagi serve [--port 8765]
+```
+
+The same katas, practice controls, log and schedule at
+`http://127.0.0.1:8765/`, with prompts rendered. It listens on this machine
+only and has no login. The active attempt is shown on every page, and a
+notice appears when its timebox is spent.
+
 ## Development
 
 Needs [uv](https://docs.astral.sh/uv/); Python 3.14 comes through it.
