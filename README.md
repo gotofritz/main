@@ -52,6 +52,8 @@ katas/<skillset>/<kata>/
   steps/01-parse/.reference/ a reference implementation, kept hidden
 work/<skillset>/<kata>/      where you practise (gitignored)
 .miyagi/miyagi.db            practice history (SQLite)
+.miyagi/settings.toml        which LLM provider does which job (never keys)
+.miyagi/failed/              provider answers that could not become a kata
 ```
 
 Names are lower-case kebab-case. Do not change a kata's `id`: its history
@@ -90,6 +92,70 @@ Each completed run moves the kata between five boxes reviewed after 1, 3, 7,
 up two. The box and due date are worked out from the log, so correcting the
 log corrects them. `next` lists runs in progress first (parked ones first),
 then what is due, then katas never practised.
+
+### Generating katas
+
+An LLM can turn material worth practising into a draft kata, which you review
+like any other change to your instance:
+
+```bash
+miyagi generate --from notes.md --into python/closures --language python [--steps 3]
+miyagi generate --from https://example.com/post --into python/closures --language python
+pbpaste | miyagi generate --from - --into python/closures --language python
+miyagi verify python/closures [--timeout 120]  # each step's tests against its reference
+miyagi accept python/closures                  # the draft becomes an ordinary kata
+miyagi translate python/two-sum --into go/two-sum --language go
+miyagi example add|rm python/fizzbuzz          # use a kata as an example for generation
+```
+
+A source is a text or Markdown file, `-` for stdin, or a web page, whose
+article text is extracted; anything else (a video, a PDF) is refused, and so
+is text over 60,000 characters. Generation sends the source, the target and
+up to three example katas (marked with `example = true` in `kata.toml`; the
+target skillset first, then the same language; a built-in one if there are
+none). Examples and translated katas are sent without their `.reference/`.
+
+A generated kata has `draft = true` in `kata.toml`, and where it came from
+under `generated_by`. Drafts are listed apart by `list`, are not offered by
+`next` and cannot be started until you `accept` them. If the provider's
+answer is not a valid kata it is sent back once with the problems; if the
+second answer fails too, nothing is written and both answers are kept in
+`.miyagi/failed/`.
+
+`verify` is the only command that runs code: for each step it copies that
+step's and the earlier steps' starter files, tests and references into a
+scratch folder and runs the kata's `test_command` there. It never touches
+your workspace or your history.
+
+#### Providers
+
+Each job (`generate`, and `hint` later) has a provider in
+`.miyagi/settings.toml`, checked in with the instance:
+
+```toml
+[generate]
+kind = "anthropic"
+model = "claude-opus-5-5"
+# key_env = "ANTHROPIC_API_KEY"  # the default; the key itself never goes here
+# timeout = 120                  # seconds without an answer, default 120 (hint: 20)
+
+[hint]
+kind = "openai-compatible"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url = "http://127.0.0.1:8080/v1"
+# key_env = "MY_SERVER_KEY"      # only if the server wants a key
+```
+
+`anthropic` reads its key from `ANTHROPIC_API_KEY` (or the variable named by
+`key_env`). `openai-compatible` is any server speaking OpenAI's chat
+completions API: `mlx_lm.server` for local models on Apple silicon
+(`uv tool install mlx-lm`, then `mlx_lm.server --model <model> --port 8080`),
+Ollama (`http://127.0.0.1:11434/v1`), LM Studio or llama.cpp's server.
+`miyagi llm check` sends each job's provider a minimal request and reports
+what works.
+
+A failing provider is one line and a non-zero exit, and changes nothing.
+With a cloud provider, the source and the example katas are sent to it.
 
 ### Web UI
 
