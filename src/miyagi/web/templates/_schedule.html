@@ -1,0 +1,2 @@
+{% if view.schedule.box is none %}never practised, due now{% else %}box {{ view.schedule.box }}, due on {{ view.schedule.due }}{% endif %}
+{%- if view.progress %}, in progress: step {{ view.progress.next_step }}/{{ view.progress.step_count }}{% if view.progress.parked %} (parked){% endif %}{% endif %}

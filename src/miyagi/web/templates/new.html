@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>New kata</h1>
+<form method="post" action="/new">
+  <p><label>Address <input name="kata" placeholder="python/fizzbuzz" required></label></p>
+  <p><label>Title <input name="title"></label></p>
+  <p><label>Description <textarea name="description"></textarea></label></p>
+  <p><label>Language <input name="language"></label></p>
+  <p><label>Test command <input name="test_command"></label></p>
+  <button>Create</button>
+</form>
+{% endblock %}

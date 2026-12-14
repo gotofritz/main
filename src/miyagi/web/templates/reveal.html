@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Reference</h1>
+{% for name, contents in files %}<h2>{{ name }}</h2><pre>{{ contents }}</pre>{% endfor %}
+<p><a href="/attempt">Back to the step</a></p>
+{% endblock %}

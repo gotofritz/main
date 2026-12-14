@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"responseHandling": [{"code": "204", "swap": false}, {"code": "...", "swap": true}]}'>
+  <title>{% block title %}miyagi{% endblock %}</title>
+  <script src="/static/htmx.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 0 1rem 3rem; line-height: 1.5; }
+    nav { display: flex; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid #ddd; }
+    .status { margin: 1rem 0; padding: .5rem .75rem; background: #f3f6fa; border-radius: 4px; }
+    .notice { background: #fff3cd; padding: .5rem .75rem; border-radius: 4px; }
+    .error { background: #fde2e1; padding: .5rem .75rem; border-radius: 4px; }
+    .warning { color: #8a6d00; }
+    form.inline { display: inline; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { text-align: left; padding: .25rem .5rem; border-bottom: 1px solid #eee; vertical-align: top; }
+    pre { background: #f6f8fa; padding: .75rem; overflow-x: auto; }
+    .prompt { border-left: 3px solid #ccd; padding-left: 1rem; }
+    .muted { color: #666; }
+  </style>
+</head>
+<body hx-boost="true">
+  <nav>
+    <a href="/">Katas</a> <a href="/next">Next</a> <a href="/attempt">Practice</a>
+    <a href="/log">Log</a> <a href="/new">New kata</a>
+  </nav>
+  {% include "_status.html" %}
+  {% for warning in warnings %}<p class="warning">{{ warning }}</p>{% endfor %}
+  <main>{% block main %}{% endblock %}</main>
+</body>
+</html>

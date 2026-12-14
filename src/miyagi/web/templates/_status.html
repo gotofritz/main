@@ -1,0 +1,24 @@
+<div class="status" id="status" hx-get="/status" hx-trigger="every 10s" hx-swap="outerHTML">
+{% set active = status.active %}
+{% if active %}
+  <strong><a href="/attempt">{{ active.address }} step {{ active.step_index }}/{{ active.step_count }}</a></strong>
+  ({{ active.step_slug }}), {{ "running" if active.running else "paused" }},
+  {{ active.duration_s | duration }} so far
+  {%- if active.timebox_left_s is not none %}
+    {%- if active.timebox_left_s >= 0 %}, timebox {{ active.timebox_left_s | duration }} left
+    {%- else %}, timebox overrun by {{ (-active.timebox_left_s) | duration }}{% endif %}
+  {%- endif %}
+  {% if active.running and active.timebox_left_s is not none and active.timebox_left_s < 0 %}
+  <div class="notice">
+    Timebox spent.
+    <form class="inline" method="post" action="/park"><button>Park</button></form>
+    <form class="inline" method="post" action="/done">
+      <select name="outcome">{% for o in outcomes %}<option>{{ o }}</option>{% endfor %}</select>
+      <button>Finish</button>
+    </form>
+  </div>
+  {% endif %}
+{% else %}
+  <span class="muted">No attempt is active.{% if status.parked %} {{ status.parked | length }} parked.{% endif %}</span>
+{% endif %}
+</div>

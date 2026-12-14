@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Log</h1>
+<form method="get" action="/log"><input name="selector" value="{{ selector }}" placeholder="skillset or skillset/kata"> <button>Filter</button></form>
+{% include "_runs.html" %}
+{% endblock %}

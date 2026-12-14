@@ -1,0 +1,30 @@
+{% if not runs %}<p>Nothing logged yet.</p>{% endif %}
+<table>
+{% for run in runs %}
+  <tr>
+    <td>#{{ run.id }}</td><td>{{ run.finished_at | when }}</td>
+    <td><a href="/kata/{{ run.address }}">{{ run.address }}</a>{% if run.deleted %} (deleted){% endif %}</td>
+    <td>{{ run.duration_s | duration }}</td><td>{{ run.outcome }}</td>
+    <td>
+      <form class="inline" method="post" action="/log/rm">
+        <input type="hidden" name="run" value="{{ run.id }}">
+        <label><input type="checkbox" name="confirm" value="yes"> sure</label> <button>Delete</button>
+      </form>
+    </td>
+  </tr>
+  {% for step in run.steps %}
+  <tr class="muted">
+    <td>{{ step.id }}</td><td colspan="2">{{ step.step_slug }}{% if step.revealed %} (revealed){% endif %}</td>
+    <td colspan="3">
+      <form class="inline" method="post" action="/log/edit">
+        <input type="hidden" name="id" value="{{ step.id }}">
+        <select name="outcome">{% for o in outcomes %}<option{% if o == step.outcome %} selected{% endif %}>{{ o }}</option>{% endfor %}</select>
+        <input name="duration" size="7" value="{{ step.duration_s | duration }}">
+        <input name="note" value="{{ step.note }}" placeholder="note">
+        <button>Save</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+{% endfor %}
+</table>

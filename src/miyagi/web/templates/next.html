@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Next</h1>
+{% if not found.items %}
+  <p>Nothing to practise now.{% if found.soonest %} {{ found.soonest.kata.address }} is due on {{ found.soonest.schedule.due }}.{% endif %}</p>
+{% endif %}
+<ul>
+{% for item in found.items %}
+  <li><a href="/kata/{{ item.kata.address }}">{{ item.kata.address }}</a>:
+    {% if item.progress %}step {{ item.progress.next_step }}/{{ item.progress.step_count }}{% if item.progress.parked %} (parked){% endif %}
+    {% elif item.kind == "due" %}due since {{ item.schedule.due }}
+    {% else %}never practised{% endif %}
+    <form class="inline" method="post" action="/start"><input type="hidden" name="kata" value="{{ item.kata.address }}"><button>Start</button></form>
+  </li>
+{% endfor %}
+</ul>
+{% endblock %}

@@ -127,7 +127,11 @@ select = [
   # Enforce : dict | None annotation instead of Optional[Dict]
   "UP"
 ]
-ignore = []
+ignore = [
+  # MiyagiError is the one exception shown to the user, and its message is the
+  # point: a subclass per message would only move the text.
+  "TRY003"
+]
 # Allow fix for all enabled rules (when `--fix`) is provided.
 fixable = ["ALL"]
 unfixable = []
@@ -138,3 +142,6 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 # pytest fixtures are requested by argument name for their side effects (`db`, `user`, ...),
 # so they are never referenced in the test body.
 "tests/**/*.py" = ["ARG001"]
+# Printing is what the command line is for.
+"src/miyagi/cli.py" = ["T201"]
+"src/miyagi/web/serve.py" = ["T201"]
