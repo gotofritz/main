@@ -127,7 +127,11 @@ select = [
   # Enforce : dict | None annotation instead of Optional[Dict]
   "UP"
 ]
-ignore = []
+ignore = [
+  # MiyagiError is the one exception shown to the user, and its message is the
+  # point: a subclass per message would only move the text.
+  "TRY003"
+]
 # Allow fix for all enabled rules (when `--fix`) is provided.
 fixable = ["ALL"]
 unfixable = []

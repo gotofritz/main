@@ -1,0 +1,256 @@
+"""The instance: finding it, and reading and writing the kata files in it.
+
+```
+<instance>/
+  katas/<skillset>/<kata>/kata.toml
+  katas/<skillset>/<kata>/steps/NN-<slug>/PROMPT.md (+ files, .reference/)
+  work/<skillset>/<kata>/
+  .miyagi/miyagi.db
+```
+"""
+
+import json
+import re
+import tomllib
+from collections import Counter
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from miyagi import MiyagiError, store
+
+NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+STEP_RE = re.compile(r"(\d{2,})-(.*)")
+NAME_RULE = (
+    "names are lower-case kebab-case: letters a-z, digits and single hyphens, like fizz-buzz"
+)
+REFERENCE = ".reference"
+GITIGNORE = "work/\n.miyagi/*.db-wal\n.miyagi/*.db-shm\n"
+REQUIRED = ("id", "title", "language", "test_command")
+
+
+@dataclass(frozen=True)
+class Instance:
+    """An instance folder."""
+
+    root: Path
+
+    @property
+    def katas_dir(self) -> Path:
+        """Kata definitions."""
+        return self.root / "katas"
+
+    @property
+    def work_dir(self) -> Path:
+        """Practice workspaces."""
+        return self.root / "work"
+
+    @property
+    def db_path(self) -> Path:
+        """Practice history."""
+        return self.root / ".miyagi" / "miyagi.db"
+
+
+@dataclass(frozen=True)
+class Step:
+    """A step of a kata, numbered from 1 in folder order."""
+
+    index: int
+    slug: str
+    path: Path
+
+    @property
+    def prompt(self) -> str:
+        """The step's `PROMPT.md`."""
+        return (self.path / "PROMPT.md").read_text()
+
+    def files(self) -> list[str]:
+        """The step's file names, relative to it, without the reference."""
+        return sorted(
+            str(p.relative_to(self.path))
+            for p in self.path.rglob("*")
+            if p.is_file() and REFERENCE not in p.relative_to(self.path).parts
+        )
+
+    def reference_files(self) -> list[tuple[str, str]]:
+        """The reference implementation as (name, contents); only for reveal."""
+        ref = self.path / REFERENCE
+        return [
+            (str(p.relative_to(ref)), p.read_text(errors="replace"))
+            for p in sorted(ref.rglob("*"))
+            if p.is_file()
+        ]
+
+
+@dataclass(frozen=True)
+class Kata:
+    """A kata read from its folder."""
+
+    id: str
+    title: str
+    description: str
+    language: str
+    test_command: str
+    skillset: str
+    name: str
+    path: Path
+    steps: tuple[Step, ...]
+
+    @property
+    def address(self) -> str:
+        """`<skillset>/<kata>`."""
+        return f"{self.skillset}/{self.name}"
+
+
+@dataclass(frozen=True)
+class Problem:
+    """Why a definition is invalid, and the file at fault."""
+
+    path: Path
+    message: str
+
+
+def init_instance(root: Path) -> Instance:
+    """Make an instance in `root`; refuse one that is already an instance."""
+    instance = Instance(root)
+    if (root / ".miyagi").exists():
+        raise MiyagiError(f"{root} is already a miyagi instance")
+    instance.katas_dir.mkdir(parents=True, exist_ok=True)
+    instance.work_dir.mkdir(exist_ok=True)
+    instance.db_path.parent.mkdir()
+    store.connect(instance.db_path).close()
+    gitignore = root / ".gitignore"
+    existing = gitignore.read_text() if gitignore.exists() else ""
+    gitignore.write_text(existing + GITIGNORE)
+    return instance
+
+
+def find_instance(*, root: Path | None, env: Mapping[str, str], cwd: Path) -> Instance:
+    """`--root`, else `MIYAGI_ROOT`, else the nearest folder holding `.miyagi/`."""
+    if root is None and env.get("MIYAGI_ROOT"):
+        root = Path(env["MIYAGI_ROOT"])
+    candidates = [root] if root is not None else [cwd, *cwd.parents]
+    for folder in candidates:
+        if (folder / ".miyagi").is_dir():
+            return Instance(folder.resolve())
+    where = f"{root} is not" if root is not None else "Not inside"
+    raise MiyagiError(f"{where} a miyagi instance; make one with `miyagi init`")
+
+
+def validate_name(name: str) -> None:
+    """Refuse a skillset, kata or step name that is not kebab-case."""
+    if not NAME_RE.fullmatch(name):
+        raise MiyagiError(f"invalid name {name!r}: {NAME_RULE}")
+
+
+def parse_address(address: str) -> tuple[str, str]:
+    """`<skillset>/<kata>` as its two names."""
+    parts = address.strip("/").split("/")
+    if len(parts) != 2:
+        raise MiyagiError(f"invalid address {address!r}: use <skillset>/<kata>")
+    for part in parts:
+        validate_name(part)
+    return parts[0], parts[1]
+
+
+def load_katas(instance: Instance) -> tuple[list[Kata], list[Problem]]:
+    """Every valid kata, ordered by address, and the problems with the others."""
+    katas: list[Kata] = []
+    problems: list[Problem] = []
+    for skillset_dir in _subdirs(instance.katas_dir):
+        if not NAME_RE.fullmatch(skillset_dir.name):
+            problems.append(Problem(skillset_dir, NAME_RULE))
+            continue
+        for kata_dir in _subdirs(skillset_dir):
+            kata, found = _load_kata(kata_dir)
+            problems.extend(found)
+            katas.extend([kata] if kata else [])
+    counts = Counter(k.id for k in katas)
+    problems.extend(
+        Problem(k.path / "kata.toml", f"duplicate id {k.id}") for k in katas if counts[k.id] > 1
+    )
+    return [k for k in katas if counts[k.id] == 1], problems
+
+
+def _subdirs(folder: Path) -> list[Path]:
+    if not folder.is_dir():
+        return []
+    return sorted(p for p in folder.iterdir() if p.is_dir() and not p.name.startswith("."))
+
+
+def _load_kata(path: Path) -> tuple[Kata | None, list[Problem]]:
+    problems: list[Problem] = []
+    if not NAME_RE.fullmatch(path.name):
+        return None, [Problem(path, NAME_RULE)]
+    toml_path = path / "kata.toml"
+    data: dict[str, object] = {}
+    try:
+        data = tomllib.loads(toml_path.read_text())
+    except FileNotFoundError:
+        problems.append(Problem(toml_path, "missing"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+        problems.append(Problem(toml_path, f"unreadable: {error}"))
+    else:
+        missing = [k for k in REQUIRED if not isinstance(data.get(k), str)]
+        if not missing and not data["id"]:
+            missing = ["id"]
+        if missing:
+            problems.append(Problem(toml_path, f"missing {', '.join(missing)}"))
+    steps, step_problems = _load_steps(path / "steps")
+    problems.extend(step_problems)
+    if problems:
+        return None, problems
+    fields = {k: str(data.get(k, "")) for k in (*REQUIRED, "description")}
+    return Kata(
+        id=fields["id"],
+        title=fields["title"],
+        description=fields["description"],
+        language=fields["language"],
+        test_command=fields["test_command"],
+        skillset=path.parent.name,
+        name=path.name,
+        path=path,
+        steps=tuple(steps),
+    ), []
+
+
+def _load_steps(steps_dir: Path) -> tuple[list[Step], list[Problem]]:
+    problems: list[Problem] = []
+    found: list[tuple[int, str, Path]] = []
+    for step_dir in _subdirs(steps_dir):
+        match = STEP_RE.fullmatch(step_dir.name)
+        if not match or not NAME_RE.fullmatch(match[2]):
+            problems.append(Problem(step_dir, f"step folders are NN-<slug>; {NAME_RULE}"))
+        elif not (step_dir / "PROMPT.md").is_file():
+            problems.append(Problem(step_dir, "no PROMPT.md"))
+        else:
+            found.append((int(match[1]), match[2], step_dir))
+    if not found and not problems:
+        problems.append(Problem(steps_dir, "no steps"))
+    found.sort()
+    return [Step(i, slug, path) for i, (_, slug, path) in enumerate(found, start=1)], problems
+
+
+def write_kata_toml(
+    path: Path, *, kata_id: str, title: str, description: str, language: str, test_command: str
+) -> None:
+    """Write `kata.toml`; JSON strings are valid TOML basic strings."""
+    fields = {
+        "id": kata_id,
+        "title": title,
+        "description": description,
+        "language": language,
+        "test_command": test_command,
+    }
+    (path / "kata.toml").write_text(
+        "".join(f"{key} = {json.dumps(value)}\n" for key, value in fields.items())
+    )
+
+
+def renumber_steps(steps_dir: Path, ordered: list[Path]) -> None:
+    """Rename step folders to 01-…, 02-… in the given order."""
+    moves = [(step_dir, step_dir.name.split("-", 1)[1]) for step_dir in ordered]
+    for n, (step_dir, slug) in enumerate(moves, start=1):
+        step_dir.rename(steps_dir / f".renumber-{n:02d}-{slug}")
+    for n, (_, slug) in enumerate(moves, start=1):
+        (steps_dir / f".renumber-{n:02d}-{slug}").rename(steps_dir / f"{n:02d}-{slug}")
