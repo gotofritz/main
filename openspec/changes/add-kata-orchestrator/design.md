@@ -13,8 +13,8 @@ specs for the behaviour.
 **Goals:**
 
 - A CLI that is quick to type mid-practice (`miyagi start`, `pause`, `done
-  hard`), with every behaviour reachable from a library layer so a TUI or a
-  local web UI can be added later without touching storage or rules.
+  hard`) and a local web UI for browsing, both thin layers over the same
+  services, so neither holds a rule of its own.
 - State that is safe to keep for years: one SQLite file, schema migrations,
   no data in kata folders.
 - Deterministic tests: clock and paths injected, in-memory or temporary
@@ -23,22 +23,38 @@ specs for the behaviour.
 **Non-Goals:**
 
 - Running katas or their tests (a later change; see "Room for verification").
-- Kata templates per skillset, tags, scheduling or spaced-repetition
-  suggestions.
+- Kata templates per skillset (a good later idea), tags.
+- A polished web design, accessibility work beyond plain semantic HTML, or
+  protecting the web UI against other users or hostile pages.
 - Syncing between machines, multiple users, authentication.
 
 ## Decisions
 
-### Interface: CLI first
+### Interfaces: CLI and local web UI
 
 A `miyagi` console script with subcommands (`new`, `list`, `show`, `edit`,
 `mv`, `rm`, `start`, `pause`, `resume`, `done`, `abandon`, `status`, `log`,
-`stats`). The user already lives in a terminal for the katas themselves, and a
-CLI is the cheapest interface to test end to end.
+`stats`, `next`, `serve`). `serve` runs the web UI. The terminal is where the
+katas are practised, so the timer commands must be quick to type; the web UI
+is for browsing the tree, the history and what is due.
 
-Alternatives: a TUI (Textual) is nicer for browsing the tree but adds a
-dependency and a harder-to-test layer; a local web UI adds a server for a
-single user. Both stay possible because the CLI is a thin layer.
+Alternative: a TUI (Textual). For one local user with no security or design
+demands a web page costs about the same, and is easier to look at side by
+side with an editor.
+
+### Web stack: Starlette, Jinja2 templates, htmx, uvicorn
+
+Server-rendered HTML with small htmx swaps (pause, resume, finish), no
+JavaScript build and no JSON API. htmx is a vendored file, so the UI works
+offline. Tests drive the app through Starlette's `TestClient` (adds `httpx`
+as a dev dependency). The server binds to `127.0.0.1` only; there is no login
+and no CSRF protection, accepted for a single trusted user on their own
+machine.
+
+Alternatives: Django (familiar from other projects, but its ORM, settings and
+migrations duplicate what the SQLite store already does); FastAPI (geared to
+JSON APIs); the standard library's `http.server` (no new dependencies, but
+routing and templating by hand).
 
 ### Argument parsing: standard library `argparse`
 
@@ -50,7 +66,8 @@ switching if the command surface grows.
 
 ```
 cli.py         parse arguments, call a service, print; exit codes
-services/      catalogue, sessions, log: the rules in the specs
+web/           Starlette app, routes, templates, static htmx; calls services
+services/      catalogue, sessions, log, schedule: the rules in the specs
 store.py       SQLite connection, migrations, queries
 paths.py       root resolution, kata folders, name validation
 clock.py       Clock protocol; SystemClock and a FixedClock for tests
@@ -67,7 +84,9 @@ WAL mode, foreign keys on, one transaction per command.
 ```sql
 kata(id INTEGER PK, skillset TEXT, name TEXT, title TEXT,
      description TEXT, created_at TEXT, updated_at TEXT,
-     UNIQUE(skillset, name))
+     deleted_at TEXT NULL)
+-- unique (skillset, name) among live katas only:
+-- CREATE UNIQUE INDEX ... ON kata(skillset, name) WHERE deleted_at IS NULL
 attempt(id INTEGER PK, kata_id INTEGER REFERENCES kata ON DELETE CASCADE,
         started_at TEXT, finished_at TEXT NULL,
         duration_s INTEGER NULL, outcome TEXT NULL
@@ -98,11 +117,25 @@ segment(id INTEGER PK, attempt_id INTEGER REFERENCES attempt ON DELETE CASCADE,
 history follows. The folder is renamed first; if the database update fails
 the rename is undone.
 
-### Delete removes files by default
+### Delete removes files, keeps history
 
-The user asked to trust them, so `rm` deletes the folder after a single
-confirmation (skipped by `--yes`), and `--keep-files` exists for the other
-case.
+`rm` sets `kata.deleted_at` and deletes the folder after one confirmation
+(skipped by `--yes`; `--keep-files` leaves the folder). Attempts are never
+deleted with their kata, so the history outlives it and still names its last
+address. A new kata at the same address is a new row with no history.
+
+### Schedule: Leitner boxes derived from the log
+
+Five boxes (1, 3, 7, 14, 30 days); `wrong` to box 1, `hard` stays, `normal`
+up one, `easy` up two. The box is never stored: it is a fold over the kata's
+entries in time order, so editing or deleting an entry, or adding one after
+the fact, needs no bookkeeping. Cost is linear in a kata's entries, which stay
+in the tens. Due date = day of latest entry + interval, compared in local
+days.
+
+Alternative: SM-2 (Anki's ease factor) adapts better but needs a stored,
+evolving ease per kata and is harder to reason about with four coarse
+outcomes. Leitner can be swapped later because nothing is stored.
 
 ### Room for verification
 
@@ -126,7 +159,11 @@ user. Nothing in this change assumes the user is the only reporter.
   one keyboard and keeps `pause`/`done` argument-free; can be relaxed later
   by letting those commands take a kata.
 - [`rm` deletes artefacts] → confirmation by default; the user's own VCS or
-  backups are the safety net.
+  backups are the safety net. The history is kept regardless.
+- [The web UI and CLI change the same database at once] → one transaction
+  per action and SQLite's locking; a page shows what was true when it loaded.
+- [Any local process or web page can call the local server] → accepted for a
+  single trusted user; binding to `127.0.0.1` keeps other machines out.
 
 ## Migration Plan
 
@@ -134,7 +171,8 @@ None: there is no existing data. The first migration creates the schema.
 
 ## Open Questions
 
-- Should `new` copy a per-skillset template folder (say
-  `<root>/<skillset>/.template/`) instead of only a README? Additive later.
+- Per-skillset template folders (say `<root>/<skillset>/.template/`) copied
+  by `new`: wanted later, additive.
+- Tuning the box intervals, or making them a setting: additive.
 - Should `start` also open the kata folder (a configured command such as
   `code {path}`)? Additive later.

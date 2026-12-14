@@ -101,11 +101,11 @@ The system SHALL move a kata to a new address, in the same or another skillset, 
 - **THEN** the system refuses and moves nothing
 
 ### Requirement: Delete a kata
-Deleting a kata SHALL remove its metadata, its attempts and its folder with every artefact in it, after the user confirms. A `--yes` option SHALL skip the confirmation. A `--keep-files` option SHALL leave the folder on disk.
+Deleting a kata SHALL remove it from the catalogue and delete its folder with every artefact in it, after the user confirms. Its practice history SHALL be kept, attached to the deleted kata and its last address. A `--yes` option SHALL skip the confirmation; `--keep-files` SHALL leave the folder on disk.
 
 #### Scenario: Delete with confirmation
 - **WHEN** the user runs `miyagi rm python/fizzbuzz` and confirms
-- **THEN** the kata, its history and its folder are gone
+- **THEN** the kata is no longer listed, its folder is gone, and `miyagi log` still shows its entries marked as belonging to the deleted `python/fizzbuzz`
 
 #### Scenario: Declined confirmation
 - **WHEN** the user answers no to the confirmation
@@ -113,7 +113,11 @@ Deleting a kata SHALL remove its metadata, its attempts and its folder with ever
 
 #### Scenario: Keep files
 - **WHEN** the user runs `miyagi rm python/fizzbuzz --yes --keep-files`
-- **THEN** the metadata and history are gone and the folder stays
+- **THEN** the kata is no longer listed and the folder stays, shown as untracked
+
+#### Scenario: Address reused
+- **WHEN** the user creates a new `python/fizzbuzz` after deleting the old one
+- **THEN** the new kata starts with no history, and the old kata's entries stay with the deleted one
 
 ### Requirement: Folders and metadata stay consistent
 The system SHALL report, without changing anything, kata folders that have no metadata and metadata whose folder is missing. `miyagi list` SHALL mark both. Adopting an untracked folder SHALL be done by creating a kata at its address.
@@ -123,5 +127,5 @@ The system SHALL report, without changing anything, kata folders that have no me
 - **THEN** `miyagi list` shows `go/two-sum` marked as untracked
 
 #### Scenario: Missing folder
-- **WHEN** the folder of a recorded kata was deleted outside miyagi
+- **WHEN** the folder of a kata in the catalogue was deleted outside miyagi
 - **THEN** `miyagi list` shows the kata marked as missing its folder, and its history is kept
