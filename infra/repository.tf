@@ -1,10 +1,16 @@
-# Repo settings. The repo already exists, so it is imported, not created:
-#   terraform import github_repository.luthor luthor
-# Attributes left out here fall back to provider defaults, which can differ
-# from the current settings, so the existing values are spelled out.
-resource "github_repository" "luthor" {
-  name        = "luthor"
-  description = "A GTD system loosely based on OmniFocus"
+# The repository's settings on GitHub. A new project made from this template
+# changes only `locals` below; imports.tf follows them.
+locals {
+  repository  = "miyagi"
+  description = "A personal organiser of programming katas"
+  # miyagi is the template for new projects; a repository made from it sets false.
+  is_template = true
+}
+
+resource "github_repository" "this" {
+  name        = local.repository
+  description = local.description
+  is_template = local.is_template
   visibility  = "public"
 
   has_issues      = true
@@ -50,7 +56,7 @@ locals {
 
 resource "github_repository_ruleset" "main" {
   name        = "protect-main"
-  repository  = github_repository.luthor.name
+  repository  = github_repository.this.name
   target      = "branch"
   enforcement = "active"
 
@@ -76,7 +82,7 @@ resource "github_repository_ruleset" "main" {
       strict_required_status_checks_policy = true
 
       required_check {
-        context        = "make check-ci"
+        context        = "make qa"
         integration_id = local.github_actions_app_id
       }
       required_check {
@@ -84,5 +90,27 @@ resource "github_repository_ruleset" "main" {
         integration_id = local.github_actions_app_id
       }
     }
+  }
+}
+
+# A Claude Code cloud session is told to push to claude/<something>; AGENTS.md
+# names branches otherwise, and .claude/hooks/check-branch-name.sh refuses them
+# locally. Deleting one stays allowed, so old ones can go.
+resource "github_repository_ruleset" "blocked_branches" {
+  name        = "blocked branches"
+  repository  = github_repository.this.name
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = ["refs/heads/claude/**"]
+      exclude = []
+    }
+  }
+
+  rules {
+    creation = true
+    update   = true
   }
 }

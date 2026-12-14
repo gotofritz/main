@@ -17,6 +17,11 @@ Use TDD (`red → green → refactor`).
 
 Reference: `.claude/skills/tdd/SKILL.md` (the `tdd` skill)
 
+`.claude/hooks/check-tdd.sh` stops an agent writing a module under `src/`
+that no `tests/**/test_<stem>.py` covers; `__init__.py` and `__main__.py` are
+exempt. `SKIP_TDD_HOOK=1` bypasses it, only for generated code or config, and
+only after asking.
+
 Required flow:
 
 1. Write failing test
@@ -49,8 +54,6 @@ Prioritize:
 - Imperative present tense
 - Subject ≤ 72 chars
 - Reference issues when relevant
-- Scope extension-only commits `ext` (`feat(ext): ...`): the scope decides
-  which part's release a commit counts for, and which changelog lists it
 
 ### Branches
 
@@ -81,7 +84,7 @@ If an open PR exists that covers the same area, commit directly to its branch in
 
 ## Releases
 
-The prohects's version in `pyproject.toml` is its only one. Never edit it
+The project's version in `pyproject.toml` is its only one. Never edit it
 by hand: cut a release with `make release`, which runs `cz bump` on
 a new branch and commits the version and `CHANGELOG.md` section for a PR.
 CI tags `v<version>` and publishes the GitHub release when that PR
@@ -130,12 +133,12 @@ lower case and the issue number are still up to you.
 ### Interpreter — 3.14 only
 
 Pinned to 3.14 (`pyproject.toml` `requires-python = ">=3.14,<3.15"`,
-`server/uv.lock` `requires-python = "==3.14.*"`, ruff `target-version = "py314"`).
-CI installs 3.14 (`.github/workflows/server.yml`).
+`uv.lock` `requires-python = "==3.14.*"`, ruff `target-version = "py314"`).
+CI installs 3.14 (`.github/workflows/ci.yml`).
 
 Never invoke a bare `python`/`python3` — system interpreter may be older (3.11) and
-will fail on 3.14 syntax. Always `uv run <cmd>` (in `server/`) or
-`server/.venv/bin/python`.
+will fail on 3.14 syntax. Always `uv run <cmd>` or
+`.venv/bin/python`.
 
 **PEP 758 is in use.** Unparenthesized multi-exception handlers are valid 3.14:
 
@@ -171,7 +174,7 @@ interpreter was used, not broken code. Do not add parens back.
 ## Environment
 
 ```bash
-source server/.venv/bin/activate
+source .venv/bin/activate
 ```
 
 ## Failure Policy
@@ -193,6 +196,11 @@ source server/.venv/bin/activate
 
 ## Enforcement
 
-- Pre-commit enabled
-- CI via GitHub Actions
+- Pre-commit enabled (`make install` sets it up): commitizen on commit
+  messages, `make qa` on Python changes
+- CI via GitHub Actions: `make qa`, a weekly dependency audit, and the PR
+  title check
+- Repository settings live in `infra/` (Terraform, state in HCP Terraform):
+  change a setting there, not on GitHub. A PR that touches it gets a plan from
+  the `Terraform` workflow; the merge to `main` applies it
 - All checks must pass before merge Project Info
