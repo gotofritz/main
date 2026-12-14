@@ -1,5 +1,6 @@
 """The instance folder and the kata files in it."""
 
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -10,9 +11,11 @@ from miyagi.instance import (
     Instance,
     find_instance,
     init_instance,
+    load_kata,
     load_katas,
     parse_address,
     renumber_steps,
+    set_flag,
     validate_name,
     write_kata_toml,
 )
@@ -195,3 +198,65 @@ def test_renumber_steps_keeps_the_given_order(instance: Instance, make_kata: Mak
 
     assert sorted(p.name for p in steps.iterdir()) == ["01-c", "02-a", "03-b"]
     assert (steps / "01-c" / "PROMPT.md").read_text() == "# 03-c\n"
+
+
+def test_draft_and_example_flags_are_read(instance: Instance, make_kata: MakeKata) -> None:
+    """`draft` and `example` default to false and are read when set."""
+    path = make_kata("python/closures", kata_id="k1")
+    plain, _ = load_kata(path)
+    with (path / "kata.toml").open("a") as toml:
+        toml.write("draft = true\nexample = true\n")
+    flagged, problems = load_kata(path)
+
+    assert plain is not None
+    assert (plain.draft, plain.example) == (False, False)
+    assert flagged is not None
+    assert (flagged.draft, flagged.example) == (True, True)
+    assert problems == []
+
+
+def test_a_flag_that_is_not_a_boolean_is_a_problem(instance: Instance, make_kata: MakeKata) -> None:
+    """`draft = "yes"` is a problem."""
+    path = make_kata("python/closures", kata_id="k1")
+    with (path / "kata.toml").open("a") as toml:
+        toml.write('draft = "yes"\n')
+
+    kata, problems = load_kata(path)
+
+    assert kata is None
+    assert [p.message for p in problems] == ["draft must be true or false"]
+
+
+def test_write_kata_toml_with_draft_and_generated_by(tmp_path: Path) -> None:
+    """A generated kata records that it is a draft and where it came from."""
+    write_kata_toml(
+        tmp_path,
+        kata_id="k1",
+        title="T",
+        description="",
+        language="python",
+        test_command="pytest",
+        draft=True,
+        generated_by={"model": "m", "prompt_version": "generate-v1", "source": "notes.md"},
+    )
+
+    text = (tmp_path / "kata.toml").read_text()
+    assert "draft = true\n" in text
+    data = tomllib.loads(text)
+    assert data["generated_by"] == {
+        "model": "m",
+        "prompt_version": "generate-v1",
+        "source": "notes.md",
+    }
+
+
+def test_set_flag_keeps_the_rest_of_the_file(tmp_path: Path) -> None:
+    """Setting and clearing a flag edits only its line, above any table."""
+    toml = tmp_path / "kata.toml"
+    toml.write_text('# mine\nid = "k1"\ndraft = true\n\n[extra]\nexample = 1\n')
+
+    set_flag(tmp_path, "draft", value=False)
+    set_flag(tmp_path, "example", value=True)
+    set_flag(tmp_path, "example", value=True)
+
+    assert toml.read_text() == '# mine\nid = "k1"\n\nexample = true\n[extra]\nexample = 1\n'

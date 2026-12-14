@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head><title>Closures in Python | Example Blog</title></head>
+<body>
+<nav><ul><li><a href="/">Home</a></li><li><a href="/about">About us</a></li><li><a href="/shop">Shop</a></li></ul></nav>
+<div class="ad">BUY CHEAP WIDGETS NOW, LIMITED OFFER</div>
+<main>
+<article>
+<h1>Closures in Python</h1>
+<p>A closure is a function that remembers the variables of the scope it was defined in, even after that scope has finished running. Closures are how Python implements decorators, callbacks that carry state, and small factories of functions.</p>
+<p>Consider a function that makes counters. Each call to the factory returns a new inner function, and each inner function keeps its own count, because the variable it refers to lives in a cell that belongs to that particular call of the factory.</p>
+<pre><code>def make_counter():
+    count = 0
+    def increment():
+        nonlocal count
+        count += 1
+        return count
+    return increment</code></pre>
+<p>The nonlocal statement tells Python that assigning to count rebinds the variable in the enclosing scope instead of creating a new local variable. Without it, the assignment would make count local to increment, and reading it before the assignment would raise an UnboundLocalError.</p>
+<p>A common trap is late binding in loops: functions created in a loop all see the final value of the loop variable, because they look it up when they are called, not when they are defined. Binding the value as a default argument fixes it.</p>
+</article>
+</main>
+<footer>Copyright Example Blog. Subscribe to our newsletter for more widgets.</footer>
+</body>
+</html>

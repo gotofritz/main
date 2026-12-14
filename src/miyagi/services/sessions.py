@@ -170,6 +170,10 @@ def in_progress(ctx: Ctx) -> dict[str, Progress]:
 def start(ctx: Ctx, address: str, *, timebox_s: int | None = None) -> Started:
     """Continue the parked attempt, else start the next step, else a new run."""
     kata = ctx.kata(address)
+    if kata.draft:
+        raise MiyagiError(
+            f"{kata.address} is a draft; review it, then `miyagi accept {kata.address}`"
+        )
     active = ctx.conn.execute(f"{ATTEMPT_QUERY} WHERE state = 'active'").fetchone()
     if active is not None:
         view = _view(ctx, active)
