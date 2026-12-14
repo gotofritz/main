@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ view.kata.address }} · miyagi{% endblock %}
+{% block main %}
+{% set kata = view.kata %}
+<h1>{{ kata.title }} <small class="muted">{{ kata.address }}</small></h1>
+<p>{{ kata.description }}</p>
+<p>Language: {{ kata.language or "-" }} · Tests: <code>{{ kata.test_command or "-" }}</code></p>
+<p>{% if view.summary.runs %}{{ view.summary.runs }} runs, last {{ view.summary.last_outcome }}{% if view.summary.median_s %}, median {{ view.summary.median_s | duration }}{% endif %}{% else %}No runs yet{% endif %} · {% include "_schedule.html" %}</p>
+<form method="post" action="/start">
+  <input type="hidden" name="kata" value="{{ kata.address }}">
+  <input name="timebox" size="6" placeholder="25m"> <button>Start or continue</button>
+</form>
+
+<h2>Steps</h2>
+{% for step in kata.steps %}
+  <h3>{{ step.index }}. {{ step.slug }}</h3>
+  <p class="muted">{{ step.files() | join(", ") }}</p>
+  <div class="prompt">{{ step.prompt | markdown }}</div>
+{% endfor %}
+<form method="post" action="/kata/{{ kata.address }}/steps/add">
+  <input name="slug" placeholder="slug"> at <input name="at" size="3" placeholder="end"> <button>Add step</button>
+</form>
+<form method="post" action="/kata/{{ kata.address }}/steps/mv">
+  Move step <input name="from" size="3"> to <input name="to" size="3"> <button>Move</button>
+</form>
+<form method="post" action="/kata/{{ kata.address }}/steps/rm">
+  Remove step <input name="position" size="3"> <button>Remove</button>
+</form>
+
+<h2>History</h2>
+{% include "_runs.html" %}
+<form method="post" action="/log/add">
+  <input type="hidden" name="kata" value="{{ kata.address }}">
+  Log a run: <select name="outcome">{% for o in outcomes %}<option>{{ o }}</option>{% endfor %}</select>
+  <input name="duration" size="6" placeholder="25m"> ended <input name="at" type="datetime-local">
+  <input name="note" placeholder="note"> <button>Log</button>
+</form>
+
+<h2>Move or delete</h2>
+<form method="post" action="/kata/{{ kata.address }}/mv">
+  <input name="target" placeholder="skillset/kata"> <button>Move</button>
+</form>
+<form method="post" action="/kata/{{ kata.address }}/rm">
+  <label><input type="checkbox" name="confirm" value="yes"> sure, history is kept</label> <button>Delete</button>
+</form>
+{% endblock %}

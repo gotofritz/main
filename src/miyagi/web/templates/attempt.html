@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block main %}
+{% set active = status.active %}
+{% if active %}
+  <h1>{{ active.title }} <small class="muted">step {{ active.step_index }}/{{ active.step_count }}</small></h1>
+  <div class="prompt">{{ prompt | markdown }}</div>
+  <p>
+    {% if active.running %}<form class="inline" method="post" action="/pause"><button>Pause</button></form>
+    {% else %}<form class="inline" method="post" action="/resume"><button>Resume</button></form>{% endif %}
+    <form class="inline" method="post" action="/park"><button>Park</button></form>
+    <form class="inline" method="post" action="/reveal"><button>Reveal reference</button></form>
+    <form class="inline" method="post" action="/abandon"><button>Abandon step</button></form>
+  </p>
+  <form method="post" action="/done">
+    <select name="outcome">{% for o in outcomes %}<option>{{ o }}</option>{% endfor %}</select>
+    <input name="note" placeholder="note"> <button>Finish step</button>
+  </form>
+{% else %}
+  <p>No attempt is active. <a href="/next">What next?</a></p>
+{% endif %}
+{% if status.parked %}
+  <h2>Parked</h2>
+  <ul>
+  {% for p in status.parked %}
+    <li>{{ p.address }} step {{ p.step_index }}/{{ p.step_count }}, {{ p.duration_s | duration }} so far
+      <form class="inline" method="post" action="/start"><input type="hidden" name="kata" value="{{ p.address }}"><button>Continue</button></form>
+    </li>
+  {% endfor %}
+  </ul>
+{% endif %}
+{% endblock %}

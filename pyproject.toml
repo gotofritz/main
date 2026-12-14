@@ -5,6 +5,7 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
   "commitizen>=4.16.2",
+  "httpx2>=2.18.1",
   "pre-commit>=4.6.0",
   "pytest>=8.3.0",
   "pytest-cov>=6.0.0",
@@ -19,10 +20,19 @@ description = "Kata orchestrator"
 authors = [{ name = "fritz", email = "gotofritz@users.noreply.github.com" }]
 license = "0BSD"
 requires-python = ">=3.14,<3.15"
-dependencies = []
+dependencies = [
+  "jinja2>=3.1.6",
+  "markdown-it-py>=4.3.0",
+  "python-multipart>=0.0.34",
+  "starlette>=1.10.0",
+  "uvicorn>=0.56.0"
+]
 
 # Releases: `make release` runs `cz bump`, which writes the version here and a
 # CHANGELOG.md section; CI tags v<version> when that PR merges.
+[project.scripts]
+miyagi = "miyagi.cli:run"
+
 [tool.commitizen]
 changelog_incremental = true
 major_version_zero = true

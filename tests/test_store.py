@@ -1,6 +1,8 @@
 """SQLite storage: migrations and the rules the schema enforces."""
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -15,7 +17,7 @@ def db_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def conn(db_path: Path) -> sqlite3.Connection:
+def conn(db_path: Path) -> Iterator[sqlite3.Connection]:
     """Conn."""
     connection = store.connect(db_path)
     connection.execute(
@@ -24,7 +26,8 @@ def conn(db_path: Path) -> sqlite3.Connection:
     connection.execute(
         "INSERT INTO kata (id, address, title, first_seen_at) VALUES ('k2', 'a/c', 'C', 't')"
     )
-    return connection
+    yield connection
+    connection.close()
 
 
 def _run(conn: sqlite3.Connection, kata_id: str) -> int:
@@ -42,10 +45,8 @@ def _attempt(conn: sqlite3.Connection, run_id: int, state: str) -> None:
     )
 
 
-def test_fresh_database_migrates_to_the_latest_version(db_path: Path) -> None:
-    """Fresh database migrates to the latest version."""
-    conn = store.connect(db_path)
-
+def test_fresh_database_migrates_to_the_latest_version(conn: sqlite3.Connection) -> None:
+    """A fresh database migrates to the latest version."""
     assert conn.execute("PRAGMA user_version").fetchone()[0] == len(store.MIGRATIONS)
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
@@ -56,9 +57,9 @@ def test_fresh_database_migrates_to_the_latest_version(db_path: Path) -> None:
 def test_reopening_is_a_no_op(db_path: Path) -> None:
     """Reopening is a no op."""
     store.connect(db_path).close()
-    conn = store.connect(db_path)
 
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == len(store.MIGRATIONS)
+    with closing(store.connect(db_path)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(store.MIGRATIONS)
 
 
 def test_a_second_active_attempt_is_refused(conn: sqlite3.Connection) -> None:

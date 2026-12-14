@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Katas</h1>
+{% if not views %}<p>No katas yet. <a href="/new">Make one</a>.</p>{% endif %}
+{% set ns = namespace(skillset=none) %}
+{% for view in views %}
+  {% if view.kata.skillset != ns.skillset %}
+    {% if ns.skillset is not none %}</table>{% endif %}
+    {% set ns.skillset = view.kata.skillset %}
+    <h2>{{ view.kata.skillset }}</h2>
+    <table>
+  {% endif %}
+  <tr>
+    <td><a href="/kata/{{ view.kata.address }}">{{ view.kata.name }}</a></td>
+    <td>{{ view.kata.title }}</td>
+    <td>{{ view.kata.steps | length }} steps</td>
+    <td>{% if view.summary.runs %}{{ view.summary.runs }} runs, last {{ view.summary.last_outcome }}{% else %}no runs{% endif %}</td>
+    <td>{% include "_schedule.html" %}</td>
+  </tr>
+  {% if loop.last %}</table>{% endif %}
+{% endfor %}
+{% endblock %}

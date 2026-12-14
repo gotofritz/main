@@ -311,11 +311,11 @@ def abandon(ctx: Ctx, address: str | None = None, *, whole_run: bool = False) ->
     with ctx.conn:
         if whole_run:
             ctx.conn.execute("DELETE FROM run WHERE id = ?", (progress.run_id,))
-            return f"abandoned the run of {name}"
+            return f"Abandoned the run of {name}"
         ctx.conn.execute(
             "DELETE FROM attempt WHERE run_id = ? AND state <> 'done'", (progress.run_id,)
         )
-    return f"abandoned {name} step {progress.next_step}/{progress.step_count}"
+    return f"Abandoned {name} step {progress.next_step}/{progress.step_count}"
 
 
 def reveal(ctx: Ctx) -> list[tuple[str, str]]:

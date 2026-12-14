@@ -142,3 +142,6 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 # pytest fixtures are requested by argument name for their side effects (`db`, `user`, ...),
 # so they are never referenced in the test body.
 "tests/**/*.py" = ["ARG001"]
+# Printing is what the command line is for.
+"src/miyagi/cli.py" = ["T201"]
+"src/miyagi/web/serve.py" = ["T201"]
