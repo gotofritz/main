@@ -2,130 +2,128 @@
 
 ## Purpose
 
-Holds the user's katas as a tree of skillsets, katas and artefacts on disk,
-with each kata's metadata kept alongside in one local database, and lets the
-user create, find, change and remove katas without the two drifting apart.
+Defines an instance: a folder, usually its own git repository, holding kata
+definitions as plain files, a practice workspace and the practice history,
+and lets the user create, find, change and remove katas and their steps.
 
 ## ADDED Requirements
 
-### Requirement: Kata root location
-The system SHALL keep every kata under one root folder. The root SHALL be, in order of precedence, the `--root` option, the `MIYAGI_ROOT` environment variable, or `~/katas`. The system SHALL create the root and its database on first use.
+### Requirement: Instance
+An instance SHALL be a folder holding `katas/` (definitions), `work/` (practice workspaces) and `.miyagi/` (the practice database). `miyagi init` SHALL create them and a `.gitignore` that ignores `work/`, and SHALL refuse a folder that is already an instance.
 
-#### Scenario: Default root
-- **WHEN** the user runs any command with neither `--root` nor `MIYAGI_ROOT` set
-- **THEN** the system uses `~/katas` as the root
+#### Scenario: Init
+- **WHEN** the user runs `miyagi init` in an empty folder `my-katas`
+- **THEN** `my-katas/katas/`, `my-katas/work/`, `my-katas/.miyagi/miyagi.db` and a `.gitignore` listing `work/` exist
 
-#### Scenario: Option wins over environment
-- **WHEN** `MIYAGI_ROOT` is `/tmp/a` and the user passes `--root /tmp/b`
-- **THEN** the system uses `/tmp/b`
+#### Scenario: Already an instance
+- **WHEN** the user runs `miyagi init` in an instance
+- **THEN** the system refuses and changes nothing
 
-#### Scenario: First use
-- **WHEN** the root folder does not exist and the user creates a kata
-- **THEN** the system creates the root, its database and the kata
+### Requirement: Finding the instance
+The instance SHALL be, in order: the `--root` option, the `MIYAGI_ROOT` environment variable, or the nearest folder at or above the current one that holds `.miyagi/`. With none, every command but `init` SHALL fail and suggest `miyagi init`.
 
-### Requirement: Tree layout
-The system SHALL lay katas out as `<root>/<skillset>/<kata>/`, where every file and folder inside a kata folder is an artefact of that kata. A kata SHALL be addressed as `<skillset>/<kata>`. The database SHALL live in `<root>/.miyagi/`, which is never a skillset.
+#### Scenario: From a subfolder
+- **WHEN** the user runs `miyagi list` inside `my-katas/work/python/fizzbuzz/`
+- **THEN** the system uses `my-katas` as the instance
 
-#### Scenario: Kata address
-- **WHEN** the user creates kata `fizzbuzz` in skillset `python`
-- **THEN** its folder is `<root>/python/fizzbuzz/` and it is addressed as `python/fizzbuzz`
+#### Scenario: No instance
+- **WHEN** the user runs `miyagi list` outside any instance with no `--root` or `MIYAGI_ROOT`
+- **THEN** the system says there is no instance, suggests `miyagi init`, and exits with a non-zero status
 
-#### Scenario: Artefacts are left alone
-- **WHEN** the user adds `solution.py` and `test_solution.py` to a kata folder with their own tools
-- **THEN** the system lists them as the kata's artefacts and never changes them
+### Requirement: Kata definition
+A kata SHALL be the folder `katas/<skillset>/<kata>/` holding `kata.toml` (stable id, title, description, language, test command) and one or more steps in `steps/<NN>-<slug>/`, taken in the order of `NN`. A kata SHALL be addressed as `<skillset>/<kata>`. The files are the source of truth: the user may edit them by hand.
+
+#### Scenario: Hand edit
+- **WHEN** the user changes the title in `kata.toml` with an editor
+- **THEN** `miyagi show` shows the new title
+
+#### Scenario: Step order
+- **WHEN** a kata has `steps/01-parse/` and `steps/02-evaluate/`
+- **THEN** `01-parse` is its first step and `02-evaluate` its second
+
+### Requirement: Step contents
+A step folder SHALL hold `PROMPT.md` (what to do), any starter files, the step's tests, and a `.reference/` folder holding a reference implementation. Only `PROMPT.md` is required.
+
+#### Scenario: Minimal step
+- **WHEN** a step holds only `PROMPT.md`
+- **THEN** the kata is valid and the step can be practised
 
 ### Requirement: Names
-Skillset and kata names SHALL be lower-case kebab-case (`[a-z0-9]+(-[a-z0-9]+)*`). The system SHALL refuse any other name and say what is allowed.
+Skillset, kata and step slug names SHALL be lower-case kebab-case (`[a-z0-9]+(-[a-z0-9]+)*`). The system SHALL refuse any other name and say what is allowed.
 
 #### Scenario: Invalid name
 - **WHEN** the user creates kata `python/Fizz Buzz`
 - **THEN** the system refuses, writes nothing, and explains the naming rule
 
 ### Requirement: Create a kata
-Creating a kata SHALL make its folder, write a seed `README.md` holding its title and description, and record its metadata, creating the skillset folder if needed. The title SHALL default to the kata name. Creation SHALL be all or nothing.
+`miyagi new <skillset>/<kata>` SHALL write `kata.toml` with a new id, the given title (default: the kata name), description, language and test command, and a first step `01-start` whose `PROMPT.md` holds the description. It SHALL refuse an address that is taken.
 
-#### Scenario: Create with title and description
-- **WHEN** the user runs `miyagi new python/fizzbuzz --title "FizzBuzz" --description "Classic warm-up"`
-- **THEN** `<root>/python/fizzbuzz/README.md` exists with that title and description, and the kata's metadata records them with its creation time
+#### Scenario: Create
+- **WHEN** the user runs `miyagi new python/fizzbuzz --language python --test-command "pytest" --description "Classic warm-up"`
+- **THEN** `katas/python/fizzbuzz/kata.toml` and `katas/python/fizzbuzz/steps/01-start/PROMPT.md` exist with those values
 
-#### Scenario: Kata already exists
-- **WHEN** the user creates a kata whose address is already in the catalogue
+#### Scenario: Address taken
+- **WHEN** the user creates a kata whose folder already exists
 - **THEN** the system refuses and changes nothing
 
-#### Scenario: Folder exists without metadata
-- **WHEN** the user creates `python/fizzbuzz` and the folder already exists but has no metadata
-- **THEN** the system records the metadata, keeps the folder's existing files, and writes `README.md` only if there is none
+### Requirement: Manage steps
+The system SHALL add a step at the end or at a given position, remove a step, and move a step to another position, renumbering step folders so their numbers stay contiguous. A kata SHALL keep at least one step. Steps can also be added by hand as folders.
 
-### Requirement: List katas
-The system SHALL list katas as a tree grouped by skillset, each with its title, number of finished attempts, last practised date and last outcome. The list SHALL be filterable by skillset.
+#### Scenario: Add a step
+- **WHEN** the user runs `miyagi step add python/fizzbuzz evaluate`
+- **THEN** `steps/02-evaluate/PROMPT.md` exists
 
-#### Scenario: List everything
-- **WHEN** the user runs `miyagi list`
-- **THEN** the system shows every skillset with its katas beneath it, with their practice summary
+#### Scenario: Move a step
+- **WHEN** the user moves step 3 of 3 to position 1
+- **THEN** it becomes `01-…` and the other two are renumbered `02-…` and `03-…` in their old order
 
-#### Scenario: List one skillset
-- **WHEN** the user runs `miyagi list python`
-- **THEN** only katas in skillset `python` are shown
+#### Scenario: Last step
+- **WHEN** the user removes the only step of a kata
+- **THEN** the system refuses
 
-#### Scenario: Never practised
-- **WHEN** a kata has no finished attempts
-- **THEN** its entry shows it as never practised
+### Requirement: Check definitions
+`miyagi check` SHALL report every kata whose definition is invalid (unreadable or incomplete `kata.toml`, no steps, a step without `PROMPT.md`, a duplicate id, a bad name) with the file at fault, and exit non-zero if any. Other commands SHALL skip an invalid kata with a warning rather than fail.
 
-### Requirement: Show a kata
-The system SHALL show one kata's metadata, folder path, artefacts and practice summary.
+#### Scenario: Missing prompt
+- **WHEN** `steps/02-evaluate/` has no `PROMPT.md`
+- **THEN** `miyagi check` names that folder and exits with a non-zero status
+
+### Requirement: List and show katas
+`miyagi list` SHALL show katas grouped by skillset with title, step count, practice summary and schedule, filterable by skillset. `miyagi show` SHALL add the description, language, test command, steps and where a run in progress stands.
 
 #### Scenario: Show
 - **WHEN** the user runs `miyagi show python/fizzbuzz`
-- **THEN** the system shows its title, description, creation time, folder path, the files in its folder, and its practice summary
+- **THEN** the system shows its details and its steps in order, without any reference implementation
 
-#### Scenario: Unknown kata
-- **WHEN** the user names a kata that is not in the catalogue
-- **THEN** the system says so and exits with a non-zero status
+### Requirement: Reference implementations stay hidden
+The system SHALL never show, print or copy a `.reference/` folder except through `miyagi reveal`, which shows the active step's reference and records on the attempt that it was revealed.
 
-### Requirement: Edit a kata
-The system SHALL let the user change a kata's title and description. It SHALL NOT rewrite `README.md` after creation.
+#### Scenario: Reveal
+- **WHEN** an attempt is active and the user runs `miyagi reveal`
+- **THEN** the system prints the step's reference files and the attempt is marked as revealed
 
-#### Scenario: Edit title
-- **WHEN** the user runs `miyagi edit python/fizzbuzz --title "FizzBuzz, strict"`
-- **THEN** the metadata holds the new title and the kata's history is unchanged
+#### Scenario: Nothing to reveal
+- **WHEN** the active step has no `.reference/`
+- **THEN** the system says so and marks nothing
 
 ### Requirement: Move or rename a kata
-The system SHALL move a kata to a new address, in the same or another skillset, moving its folder and keeping its metadata and history. It SHALL refuse if the target address is taken.
+`miyagi mv` SHALL move a kata's definition folder and workspace to a new address, in the same or another skillset; its history SHALL follow it by id, also when the folder is moved by hand.
 
-#### Scenario: Move to another skillset
+#### Scenario: Move
 - **WHEN** the user runs `miyagi mv python/fizzbuzz rust/fizzbuzz`
-- **THEN** the folder is now `<root>/rust/fizzbuzz/`, and `miyagi show rust/fizzbuzz` shows the same history as before
+- **THEN** the folder is `katas/rust/fizzbuzz/` and `miyagi show rust/fizzbuzz` shows the same history
 
 #### Scenario: Target taken
-- **WHEN** the target address already holds a kata or a folder
+- **WHEN** the target address already exists
 - **THEN** the system refuses and moves nothing
 
 ### Requirement: Delete a kata
-Deleting a kata SHALL remove it from the catalogue and delete its folder with every artefact in it, after the user confirms. Its practice history SHALL be kept, attached to the deleted kata and its last address. A `--yes` option SHALL skip the confirmation; `--keep-files` SHALL leave the folder on disk.
+`miyagi rm` SHALL delete a kata's definition folder and workspace after the user confirms (`--yes` skips it). Its practice history SHALL be kept, under its id and last address.
 
-#### Scenario: Delete with confirmation
+#### Scenario: Delete
 - **WHEN** the user runs `miyagi rm python/fizzbuzz` and confirms
-- **THEN** the kata is no longer listed, its folder is gone, and `miyagi log` still shows its entries marked as belonging to the deleted `python/fizzbuzz`
+- **THEN** the kata is no longer listed and `miyagi log` still shows its runs marked as belonging to the deleted `python/fizzbuzz`
 
-#### Scenario: Declined confirmation
+#### Scenario: Declined
 - **WHEN** the user answers no to the confirmation
 - **THEN** nothing is deleted
-
-#### Scenario: Keep files
-- **WHEN** the user runs `miyagi rm python/fizzbuzz --yes --keep-files`
-- **THEN** the kata is no longer listed and the folder stays, shown as untracked
-
-#### Scenario: Address reused
-- **WHEN** the user creates a new `python/fizzbuzz` after deleting the old one
-- **THEN** the new kata starts with no history, and the old kata's entries stay with the deleted one
-
-### Requirement: Folders and metadata stay consistent
-The system SHALL report, without changing anything, kata folders that have no metadata and metadata whose folder is missing. `miyagi list` SHALL mark both. Adopting an untracked folder SHALL be done by creating a kata at its address.
-
-#### Scenario: Untracked folder
-- **WHEN** the user made `<root>/go/two-sum/` by hand
-- **THEN** `miyagi list` shows `go/two-sum` marked as untracked
-
-#### Scenario: Missing folder
-- **WHEN** the folder of a kata in the catalogue was deleted outside miyagi
-- **THEN** `miyagi list` shows the kata marked as missing its folder, and its history is kept

@@ -3,176 +3,156 @@
 ## Context
 
 miyagi is a fresh Python 3.14 package (`src/miyagi/`, uv, ruff, ty, pytest
-with a 95% coverage gate, TDD enforced by a hook). It has no runtime
-dependencies and no code yet. The user practises katas in their own editor
-and shell; miyagi only records. See proposal.md for the why, and the three
-specs for the behaviour.
+with a 95% coverage gate, TDD enforced by a hook), with no runtime
+dependencies yet. The user practises in their own editor and shell; miyagi
+prepares, times and records. See proposal.md for the why and the five specs
+for the behaviour. Two later changes, `add-kata-generation` and
+`add-kata-hints`, add LLM work on top of this one.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- A CLI that is quick to type mid-practice (`miyagi start`, `pause`, `done
-  hard`) and a local web UI for browsing, both thin layers over the same
-  services, so neither holds a rule of its own.
-- State that is safe to keep for years: one SQLite file, schema migrations,
-  no data in kata folders.
-- Deterministic tests: clock and paths injected, in-memory or temporary
-  databases.
+- The app and the user's katas live apart: the app is one repo, installed
+  once; each instance is a folder (its own git repo) with only data in it.
+- Kata definitions are plain text, diffable and reviewable in a PR, editable
+  by hand, so LLM-generated katas can be checked like code.
+- A CLI quick to type mid-practice and a local web UI, both thin layers over
+  the same services.
+- Deterministic tests: clock, paths and instance injected.
 
 **Non-Goals:**
 
-- Running katas or their tests (a later change; see "Room for verification").
-- Kata templates per skillset (a good later idea), tags.
-- A polished web design, accessibility work beyond plain semantic HTML, or
-  protecting the web UI against other users or hostile pages.
-- Syncing between machines, multiple users, authentication.
+- Running katas or tests (later; the log is ready for it).
+- LLM generation and hints (the next two changes).
+- Per-skillset templates for `new` (wanted later).
+- Sync between machines, several users, authentication, polished design.
 
 ## Decisions
 
-### Interfaces: CLI and local web UI
-
-A `miyagi` console script with subcommands (`new`, `list`, `show`, `edit`,
-`mv`, `rm`, `start`, `pause`, `resume`, `done`, `abandon`, `status`, `log`,
-`stats`, `next`, `serve`). `serve` runs the web UI. The terminal is where the
-katas are practised, so the timer commands must be quick to type; the web UI
-is for browsing the tree, the history and what is due.
-
-Alternative: a TUI (Textual). For one local user with no security or design
-demands a web page costs about the same, and is easier to look at side by
-side with an editor.
-
-### Web stack: Starlette, Jinja2 templates, htmx, uvicorn
-
-Server-rendered HTML with small htmx swaps (pause, resume, finish), no
-JavaScript build and no JSON API. htmx is a vendored file, so the UI works
-offline. Tests drive the app through Starlette's `TestClient` (adds `httpx`
-as a dev dependency). The server binds to `127.0.0.1` only; there is no login
-and no CSRF protection, accepted for a single trusted user on their own
-machine.
-
-Alternatives: Django (familiar from other projects, but its ORM, settings and
-migrations duplicate what the SQLite store already does); FastAPI (geared to
-JSON APIs); the standard library's `http.server` (no new dependencies, but
-routing and templating by hand).
-
-### Argument parsing: standard library `argparse`
-
-Zero runtime dependencies, per the repo's "avoid unnecessary dependencies".
-Alternative: Typer or Cyclopts give help text and completion for free; worth
-switching if the command surface grows.
-
-### Layers
+### Instance layout
 
 ```
-cli.py         parse arguments, call a service, print; exit codes
-web/           Starlette app, routes, templates, static htmx; calls services
-services/      catalogue, sessions, log, schedule: the rules in the specs
-store.py       SQLite connection, migrations, queries
-paths.py       root resolution, kata folders, name validation
-clock.py       Clock protocol; SystemClock and a FixedClock for tests
+my-katas/                       the instance, its own git repo
+  katas/<skillset>/<kata>/      definitions, checked in
+    kata.toml                   id, title, description, language, test_command
+    steps/01-parse/PROMPT.md    + starter files + tests
+    steps/01-parse/.reference/  hidden reference implementation
+  work/<skillset>/<kata>/       workspace, gitignored, reseeded per run
+  .miyagi/miyagi.db             practice history (SQLite), checked in
 ```
 
-Services take a `Store`, a `Clock` and the root path through their
-constructors; nothing reads the clock or the environment directly.
+Why split definitions from the workspace: practising in the definition folder
+would either commit the user's solutions or leave last time's answer in place
+for the next run. Why files for definitions and SQLite for history: the user
+wants definitions reviewable (especially generated ones), and history is
+queried, edited and summarised, which a state file does badly.
 
-### Storage: SQLite at `<root>/.miyagi/miyagi.db`
+Checking in `miyagi.db` is fine for one user on one machine; its diffs are
+not readable. If that bites, an export to text can be added; the database
+stays the source of truth for history.
 
-Next to the katas, so moving or backing up the root takes the history with it.
-WAL mode, foreign keys on, one transaction per command.
+Alternative: everything in SQLite (definitions too). Rejected: generated
+katas could not be reviewed as diffs, and hand edits would need a UI.
+
+### Identity
+
+`kata.toml` holds a UUID `id` written by `new`. History rows refer to it, so
+moving a folder by hand keeps history. The database keeps a `kata` table
+(id, last address, last title, deleted_at) refreshed whenever the instance is
+read, so the history of a deleted kata can still be shown by name. Steps are
+identified within a run by position and slug, recorded on each attempt.
+
+### Runs, attempts, segments
 
 ```sql
-kata(id INTEGER PK, skillset TEXT, name TEXT, title TEXT,
-     description TEXT, created_at TEXT, updated_at TEXT,
-     deleted_at TEXT NULL)
--- unique (skillset, name) among live katas only:
--- CREATE UNIQUE INDEX ... ON kata(skillset, name) WHERE deleted_at IS NULL
-attempt(id INTEGER PK, kata_id INTEGER REFERENCES kata ON DELETE CASCADE,
-        started_at TEXT, finished_at TEXT NULL,
-        duration_s INTEGER NULL, outcome TEXT NULL
-          CHECK (outcome IN ('easy','normal','hard','wrong')),
+kata(id TEXT PK, address TEXT, title TEXT, seen_at TEXT, deleted_at TEXT NULL)
+run(id INTEGER PK, kata_id TEXT REFERENCES kata,
+    started_at TEXT, finished_at TEXT NULL, step_count INTEGER,
+    manual INTEGER NOT NULL DEFAULT 0)          -- log add: one result, no steps
+attempt(id INTEGER PK, run_id INTEGER REFERENCES run ON DELETE CASCADE,
+        step_index INTEGER, step_slug TEXT,
+        state TEXT CHECK (state IN ('active','parked','done')),
+        timebox_s INTEGER NULL, duration_s INTEGER NULL,
+        outcome TEXT NULL CHECK (outcome IN ('easy','normal','hard','wrong')),
         reported_by TEXT NULL CHECK (reported_by IN ('user')),
-        note TEXT NOT NULL DEFAULT '')
+        revealed INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '')
 segment(id INTEGER PK, attempt_id INTEGER REFERENCES attempt ON DELETE CASCADE,
         started_at TEXT, ended_at TEXT NULL)
 ```
 
-- An attempt with `finished_at IS NULL` is open; a partial unique index
-  (`ON attempt((1)) WHERE finished_at IS NULL`) enforces at most one.
-- Running = it has a segment with `ended_at IS NULL`; paused = it has none.
-  Pause closes the segment, resume opens a new one. No separate status column
-  to drift.
-- `duration_s` is the sum of segments, written once at finish, so a log entry
-  added after the fact (no segments) and an edited duration are stored the
-  same way.
-- Abandon deletes the attempt (segments cascade).
-- Times are UTC ISO 8601 text to the second; converted to local time only for
-  display.
-- Migrations: an append-only list of SQL scripts, `PRAGMA user_version` is the
-  index of the last one applied, run on every open.
+- Partial unique indexes: one `active` attempt overall; one unfinished run
+  per kata.
+- Running = active with an open segment; paused = active without one. Pause
+  and park close the segment; resume and continue open one.
+- A run's outcome and duration are derived (worst step, sum of steps), never
+  stored, so corrections need no bookkeeping.
+- Times are UTC ISO 8601 text to the second. Migrations: an append-only list,
+  `PRAGMA user_version` is the index.
+- A run keeps its `step_count` from when it started; if the definition gains
+  or loses steps meanwhile, the run finishes at the steps it began with.
 
-### Kata identity is the database row, not the path
+### Schedule: Leitner boxes from the log
 
-`mv` updates `skillset`/`name` and renames the folder in one step, so the
-history follows. The folder is renamed first; if the database update fails
-the rename is undone.
+Five boxes (1, 3, 7, 14, 30 days); per completed run, `wrong` to box 1, `hard`
+stays, `normal` up one, `easy` up two. The box is a fold over a kata's runs in
+time order, never stored. Alternative: SM-2 (Anki) adapts better but needs a
+stored ease per kata and gains little with four coarse outcomes. Leitner can
+be swapped because nothing is stored.
 
-### Delete removes files, keeps history
+A long kata is split by its author into steps, or by the user into
+timeboxed sittings; both leave a run in progress, which `next` puts first.
 
-`rm` sets `kata.deleted_at` and deletes the folder after one confirmation
-(skipped by `--yes`; `--keep-files` leaves the folder). Attempts are never
-deleted with their kata, so the history outlives it and still names its last
-address. A new kata at the same address is a new row with no history.
+### Timebox is a target, not a cut-off
 
-### Schedule: Leitner boxes derived from the log
+There is no background process, so the CLI cannot stop the clock when a
+timebox ends. The attempt keeps running, `status` shows the overrun, the web
+page shows a notice, and the user parks or finishes. Durations stay honest.
 
-Five boxes (1, 3, 7, 14, 30 days); `wrong` to box 1, `hard` stays, `normal`
-up one, `easy` up two. The box is never stored: it is a fold over the kata's
-entries in time order, so editing or deleting an entry, or adding one after
-the fact, needs no bookkeeping. Cost is linear in a kata's entries, which stay
-in the tens. Due date = day of latest entry + interval, compared in local
-days.
+### Interfaces
 
-Alternative: SM-2 (Anki's ease factor) adapts better but needs a stored,
-evolving ease per kata and is harder to reason about with four coarse
-outcomes. Leitner can be swapped later because nothing is stored.
+CLI: `argparse` subcommands (`init`, `new`, `step`, `check`, `list`, `show`,
+`mv`, `rm`, `start`, `pause`, `resume`, `park`, `done`, `abandon`, `status`,
+`reveal`, `log`, `stats`, `next`, `serve`). No dependency.
 
-### Room for verification
+Web: Starlette with Jinja2 templates and htmx (vendored, works offline),
+served by uvicorn; Markdown rendered with `markdown-it-py`. Server-rendered
+HTML, no JSON API, no build step. Bound to `127.0.0.1`, no login, no CSRF
+protection, accepted for one trusted user. Tested with Starlette's
+`TestClient` (`httpx` dev dependency). Alternatives: Django (familiar, but its
+ORM and migrations duplicate the store); FastAPI (geared to JSON);
+`http.server` (no deps, but routing and templates by hand).
 
-`attempt.reported_by` is `user` today. A later change can add `tests` to the
-check constraint (a migration), record the test command's result alongside,
-and let `done` run a per-kata command instead of taking an outcome from the
-user. Nothing in this change assumes the user is the only reporter.
+### Layers
 
-### Duration input
-
-`--duration` accepts `25m`, `1h30m`, `90s` or a bare number of minutes.
+```
+cli.py        parse, call a service, print, exit codes
+web/          Starlette app, templates, static; calls services
+services/     catalogue, sessions, log, schedule
+instance.py   finding the instance, reading and writing kata.toml and steps
+store.py      SQLite, migrations, queries
+clock.py      Clock protocol; SystemClock, FixedClock
+```
 
 ## Risks / Trade-offs
 
-- [A folder renamed or deleted outside miyagi drifts from the database] →
-  `list` reports untracked and missing katas; adopting is `new` on the same
-  address. No automatic repair.
-- [Forgetting to finish an attempt inflates its duration] → `status` shows it,
-  and `log edit --duration` fixes it after finishing.
-- [One open attempt across all katas is restrictive] → matches one person at
-  one keyboard and keeps `pause`/`done` argument-free; can be relaxed later
-  by letting those commands take a kata.
-- [`rm` deletes artefacts] → confirmation by default; the user's own VCS or
-  backups are the safety net. The history is kept regardless.
-- [The web UI and CLI change the same database at once] → one transaction
-  per action and SQLite's locking; a page shows what was true when it loaded.
-- [Any local process or web page can call the local server] → accepted for a
-  single trusted user; binding to `127.0.0.1` keeps other machines out.
+- [A hand-edited definition is broken] → `check` names the file; other
+  commands skip that kata with a warning.
+- [Forgotten running attempt inflates a duration] → `status`, the web
+  notice, and correcting the duration in the log.
+- [`miyagi.db` merge conflicts if two machines commit] → one user on one
+  machine is the assumption; noted, not solved.
+- [The local server can be called by any local process] → accepted; bound to
+  loopback only.
+- [Reveal is honour-based: the reference is a file in the instance] →
+  accepted; the user is trusted, the goal is to avoid accidental spoilers.
 
 ## Migration Plan
 
-None: there is no existing data. The first migration creates the schema.
+None: no existing data.
 
 ## Open Questions
 
-- Per-skillset template folders (say `<root>/<skillset>/.template/`) copied
-  by `new`: wanted later, additive.
-- Tuning the box intervals, or making them a setting: additive.
-- Should `start` also open the kata folder (a configured command such as
-  `code {path}`)? Additive later.
+- Per-skillset templates for `new`: wanted later, additive.
+- Tuning the box intervals or making them a setting: additive.
+- An `open` setting so `start` opens the workspace in an editor: additive.

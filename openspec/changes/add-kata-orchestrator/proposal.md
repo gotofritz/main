@@ -3,54 +3,55 @@
 ## Why
 
 Practising katas across many skill areas only works if it is easy to see what
-exists, what was practised when, and how it went. Today miyagi is an empty
-package: katas live as loose folders, and any history lives in the user's head
-or in a state file that grows unwieldy. miyagi needs to become the place that
-holds the kata tree and the practice record, while leaving the actual practice
-to whatever editor, shell or environment the user prefers.
+exists, what to do next, and how earlier attempts went. Today miyagi is an
+empty package and katas live as loose folders. miyagi needs to hold katas,
+take the user through them step by step, time and record each attempt, and
+bring katas back on a flash-card schedule, while the practice itself happens
+in whatever editor, shell or environment the user prefers.
+
+This is the first of three changes. `add-kata-generation` (LLMs turn articles,
+docs and text into katas) and `add-kata-hints` (LLM hints during practice)
+build on it.
 
 ## What Changes
 
-- A **kata tree** on disk, `<root>/<skillset>/<kata>/<artefacts…>`, with the
-  kata as the unit of work. The root is chosen by the user and defaults to
-  `~/katas`.
-- **Create, list, show, edit, move and delete** katas from a `miyagi`
-  command-line tool. Creating a kata makes its folder with a seed README and
-  records its metadata; deleting it removes the folder but keeps its
-  practice history.
-- **Metadata in a single local SQLite database** under the root, never in the
-  kata folders.
-- **Timed practice attempts**: start an attempt on a kata, pause and resume
-  it any number of times, then finish it with an outcome of `easy`, `normal`,
-  `hard` or `wrong`. Only time spent unpaused counts towards its duration.
-- **A practice log**: every finished attempt is kept, can be added after the
-  fact, can be corrected or deleted, and is summarised per kata and per
-  skillset (count, last practised, last outcome, typical duration).
-- **Flash-card scheduling**: each outcome moves a kata between five boxes
-  (1, 3, 7, 14, 30 days), and `miyagi next` lists what is due, so weak katas
-  come back soon and strong ones later.
-- **A local web UI** (`miyagi serve`, on 127.0.0.1 only) offering the same
-  actions as the CLI, from day one.
-- miyagi **never runs a kata**. Verifying a kata by running its tests from
-  miyagi is a later change; this one only leaves room for it (an outcome
-  records who reported it).
-- No login, no users, no network: one person, one machine, trusted.
+- **Instances**: the app is installed once; `miyagi init` makes an instance,
+  a folder meant to be its own git repository, holding kata definitions
+  (`katas/`), a gitignored practice workspace (`work/`) and the practice
+  database (`.miyagi/miyagi.db`, SQLite).
+- **Katas are plain files**: `katas/<skillset>/<kata>/kata.toml` (id, title,
+  language, test command) and ordered steps, each with a `PROMPT.md`, starter
+  files, tests and a hidden `.reference/` implementation. Made by hand or with
+  `miyagi new` and `miyagi step add|mv|rm`; checked with `miyagi check`.
+- **Practice runs**: `miyagi start` prepares the workspace for the next step,
+  prints its prompt, and times it. Pause and resume; set a timebox and park to
+  continue another day; finish each step as `easy`, `normal`, `hard` or
+  `wrong`. A run through all steps gets the worst step's outcome.
+- **A practice log**: every run and step result is kept, can be added after
+  the fact, corrected or deleted, and is summarised per kata and skillset.
+  History outlives a deleted kata.
+- **Flash-card scheduling**: run outcomes move a kata between five boxes (1,
+  3, 7, 14, 30 days); `miyagi next` lists unfinished runs at their next step,
+  then what is due, then what was never practised.
+- **A local web UI** (`miyagi serve`, 127.0.0.1 only) with the same actions,
+  showing prompts rendered.
+- miyagi never runs a kata or its tests in this change; an outcome records
+  who reported it, so test-verified outcomes can be added later.
+- No login, no users: one person, trusted, on their own machine.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `kata-catalogue`: the kata tree on disk, where its root is, naming rules,
-  and creating, listing, showing, editing, moving and deleting katas, keeping
-  folders and metadata consistent.
-- `practice-sessions`: the life of one practice attempt: start, pause, resume,
-  finish with an outcome, or abandon; how its duration is measured.
-- `practice-log`: the record of finished attempts: adding one after the fact,
-  correcting or deleting one, and the history and summaries read from it.
-- `practice-schedule`: flash-card boxes worked out from the log, due dates,
-  and the list of what to practise next.
-- `web-ui`: the local web server and its pages, behaving exactly like the
-  CLI.
+- `kata-catalogue`: instances, the kata and step file layout, creating,
+  checking, listing, moving and deleting katas and steps, hidden references.
+- `practice-sessions`: runs and attempts, the workspace, start, pause,
+  resume, timebox, park, finish, abandon, status, durations.
+- `practice-log`: the record of runs and step results, adding, correcting and
+  deleting them, history and summaries.
+- `practice-schedule`: flash-card boxes from the log, due dates, and what to
+  practise next.
+- `web-ui`: the local web server and its pages, behaving like the CLI.
 
 ### Modified Capabilities
 
@@ -58,9 +59,9 @@ None: there are no existing specs.
 
 ## Impact
 
-- New code under `src/miyagi/` (storage, services, CLI, web) with tests
-  under `tests/`, and a `miyagi` console script in `pyproject.toml`.
-- New runtime dependencies for the web UI only (see design.md); SQLite and
-  argument parsing come from the standard library.
-- `README.md` gains a usage section once the CLI exists.
-- Creates files only under the user's chosen kata root.
+- New code under `src/miyagi/` (instance files, storage, services, CLI, web)
+  with tests, and a `miyagi` console script, installed with `uv tool install`.
+- Runtime dependencies for the web UI and Markdown rendering (see design.md);
+  TOML reading, SQLite and argument parsing come from the standard library.
+- `README.md` gains a usage section.
+- Writes only inside the instance folder.

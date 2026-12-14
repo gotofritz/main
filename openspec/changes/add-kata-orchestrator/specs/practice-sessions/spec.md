@@ -2,93 +2,110 @@
 
 ## Purpose
 
-Times one practice attempt on a kata while the user works on it in their own
-tools, counting only the time not paused, and closes it with the user's own
-verdict on how it went.
+Takes the user through a kata step by step while they work in their own
+tools: prepares the workspace, shows the prompt, times each step across
+pauses and sittings, and records the user's verdict on each.
 
 ## ADDED Requirements
 
-### Requirement: Start an attempt
-The system SHALL start an attempt on a kata, recording the start time. At most one attempt SHALL be open (running or paused) at a time, across all katas. Starting SHALL print the kata's folder path so the user can go there.
+### Requirement: Runs and attempts
+A run SHALL be one pass through a kata's steps in order; each step in a run is practised in one attempt. A kata SHALL have at most one run in progress. At most one attempt SHALL be active (running or paused) at a time across all katas; others may be parked.
 
-#### Scenario: Start
-- **WHEN** no attempt is open and the user runs `miyagi start python/fizzbuzz`
-- **THEN** an attempt on `python/fizzbuzz` is running from now, and the kata's folder path is printed
+#### Scenario: Second active attempt
+- **WHEN** an attempt is active and the user starts another kata
+- **THEN** the system refuses, names the active attempt, and changes nothing
 
-#### Scenario: Another attempt is open
-- **WHEN** an attempt is open and the user starts another
-- **THEN** the system refuses, names the open attempt, and changes nothing
+### Requirement: Start or continue
+`miyagi start <kata>` SHALL continue the kata's parked attempt if there is one, else start an attempt on the next step of its run in progress, else start a new run at step 1. It SHALL print the step's prompt and the workspace path.
 
-#### Scenario: Unknown kata
-- **WHEN** the user starts an attempt on a kata not in the catalogue
-- **THEN** the system refuses and changes nothing
+#### Scenario: New run
+- **WHEN** `python/fizzbuzz` has no run in progress and the user runs `miyagi start python/fizzbuzz`
+- **THEN** a run starts, step 1's attempt is running, and its prompt and workspace path are printed
+
+#### Scenario: Next step
+- **WHEN** step 1 of the run was finished and the user starts the kata again
+- **THEN** an attempt on step 2 is running
+
+#### Scenario: Continue parked
+- **WHEN** step 2's attempt is parked and the user starts the kata
+- **THEN** that same attempt is running again and its workspace is untouched
+
+### Requirement: Workspace
+The workspace SHALL be `work/<skillset>/<kata>/`. A new run SHALL empty it. Starting a step SHALL copy in its starter files and tests, overwriting files of the same name and keeping the user's other files, and write its `PROMPT.md`. A `.reference/` folder SHALL never be copied.
+
+#### Scenario: New run clears old work
+- **WHEN** the workspace holds the user's solution from an earlier run and a new run starts
+- **THEN** the workspace holds only step 1's starter files, tests and `PROMPT.md`
+
+#### Scenario: Steps build on each other
+- **WHEN** the user wrote `solution.py` in step 1 and step 2 starts
+- **THEN** `solution.py` is still there, next to step 2's tests and `PROMPT.md`
 
 ### Requirement: Pause and resume
-The system SHALL let the user pause a running attempt and resume a paused one, any number of times. Pause and resume act on the open attempt without naming it.
+`miyagi pause` and `miyagi resume` SHALL pause the running attempt and resume the paused one, any number of times, without naming it.
 
 #### Scenario: Pause
 - **WHEN** an attempt is running and the user runs `miyagi pause`
-- **THEN** the attempt is paused from now
-
-#### Scenario: Resume
-- **WHEN** an attempt is paused and the user runs `miyagi resume`
-- **THEN** the attempt is running again from now
+- **THEN** it is paused from now
 
 #### Scenario: Nothing to pause
 - **WHEN** no attempt is running and the user runs `miyagi pause`
-- **THEN** the system says there is no running attempt and changes nothing
+- **THEN** the system says so and changes nothing
 
-#### Scenario: Nothing to resume
-- **WHEN** no attempt is paused and the user runs `miyagi resume`
-- **THEN** the system says there is no paused attempt and changes nothing
+### Requirement: Timebox and park
+`miyagi start --timebox <duration>` SHALL set how long the user means to work in this sitting. `status` and the web UI SHALL show the time left, or the overrun once it is spent. `miyagi park` SHALL end the sitting without an outcome; the attempt stays on its step.
 
-### Requirement: Duration excludes pauses
-An attempt's duration SHALL be the sum of the time it was running, from start to finish, excluding every paused stretch. Durations SHALL be kept to the second.
+#### Scenario: Timebox spent
+- **WHEN** the user started with `--timebox 25m` and has worked 30 minutes unpaused
+- **THEN** `miyagi status` shows the timebox overrun by 5 minutes and the attempt is still running
 
-#### Scenario: One pause
-- **WHEN** an attempt runs from 10:00 to 10:20, is paused until 11:00, and runs until 11:10 when it is finished
-- **THEN** its duration is 30 minutes
+#### Scenario: Park
+- **WHEN** the user runs `miyagi park`
+- **THEN** no attempt is active, the attempt is parked with its time so far, and its kata shows as in progress
 
-### Requirement: Finish with an outcome
-The system SHALL finish the open attempt with exactly one outcome: `easy`, `normal`, `hard` or `wrong`, and an optional note. Finishing a paused attempt SHALL end it at the moment it was paused. The finished attempt SHALL join the practice log, marked as reported by the user.
+### Requirement: Duration
+An attempt's duration SHALL be the sum of the time it was running, across all its sittings, excluding pauses and the time it was parked, to the second.
 
-#### Scenario: Finish running attempt
-- **WHEN** an attempt is running and the user runs `miyagi done hard --note "forgot modulo precedence"`
-- **THEN** the attempt is finished now with outcome `hard`, its note and its duration, and no attempt is open
+#### Scenario: Two sittings
+- **WHEN** an attempt runs 20 minutes, is parked overnight, then runs 15 minutes and is finished
+- **THEN** its duration is 35 minutes
 
-#### Scenario: Finish paused attempt
-- **WHEN** an attempt was paused at 10:20 and the user runs `miyagi done easy` at 12:00
-- **THEN** the attempt ends at 10:20 and the time since does not count
+### Requirement: Finish a step
+`miyagi done <outcome>` SHALL finish the active attempt with `easy`, `normal`, `hard` or `wrong` and an optional note. Finishing a paused attempt SHALL end it when it was paused. Finishing the last step SHALL complete the run, whose outcome is its worst step outcome (`wrong` worst, then `hard`, `normal`, `easy`).
+
+#### Scenario: Middle step
+- **WHEN** the user finishes step 1 of 3 with `hard`
+- **THEN** the step is logged as `hard` and the run stays in progress at step 2
+
+#### Scenario: Last step
+- **WHEN** the steps of a run were `easy`, `hard` and now `normal`
+- **THEN** the run is complete with outcome `hard`
 
 #### Scenario: Invalid outcome
 - **WHEN** the user runs `miyagi done meh`
-- **THEN** the system refuses, lists the four outcomes, and the attempt stays open
+- **THEN** the system refuses, lists the four outcomes, and the attempt stays active
 
-#### Scenario: Nothing open
-- **WHEN** no attempt is open and the user runs `miyagi done easy`
-- **THEN** the system says there is no open attempt
+### Requirement: Abandon
+`miyagi abandon` SHALL discard the active or named kata's current attempt, leaving the run at that step. `miyagi abandon --run` SHALL discard the whole run in progress and its attempts.
 
-### Requirement: Abandon an attempt
-The system SHALL let the user abandon the open attempt, which discards it without a trace in the practice log.
+#### Scenario: Abandon attempt
+- **WHEN** the user abandons step 2's attempt
+- **THEN** it leaves no trace, and starting the kata starts a fresh attempt on step 2
 
-#### Scenario: Abandon
-- **WHEN** an attempt is open and the user runs `miyagi abandon`
-- **THEN** no attempt is open and the practice log is unchanged
+#### Scenario: Abandon run
+- **WHEN** the user runs `miyagi abandon --run python/fizzbuzz`
+- **THEN** the kata has no run in progress and its log is as before the run began
 
-### Requirement: Status of the open attempt
-The system SHALL show the open attempt's kata, whether it is running or paused, when it started and its duration so far.
+### Requirement: Status
+`miyagi status` SHALL show the active attempt (kata, step `k/n`, running or paused, duration so far, timebox left or overrun) and every parked attempt.
 
-#### Scenario: Status while paused
-- **WHEN** an attempt is paused and the user runs `miyagi status`
-- **THEN** the system shows the kata, that it is paused, its start time and the running time counted so far
+#### Scenario: Nothing active
+- **WHEN** no attempt is active and none is parked
+- **THEN** the system says so and exits with status 0
 
-#### Scenario: Status with nothing open
-- **WHEN** no attempt is open and the user runs `miyagi status`
-- **THEN** the system says no attempt is open and exits with status 0
-
-### Requirement: Open attempts survive restarts
-An open attempt SHALL be kept in the database, so it survives the terminal closing or the machine restarting, and time keeps counting while it is running.
+### Requirement: Survives restarts
+Runs and attempts SHALL be kept in the database, so they survive the terminal closing or the machine restarting; a running attempt keeps counting.
 
 #### Scenario: Terminal closed
-- **WHEN** the user starts an attempt, closes the terminal, and runs `miyagi status` an hour later in a new one
-- **THEN** the attempt is still open and its duration includes that hour
+- **WHEN** the user starts an attempt, closes the terminal and runs `miyagi status` an hour later
+- **THEN** the attempt is still running and its duration includes that hour

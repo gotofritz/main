@@ -2,13 +2,14 @@
 
 ## Purpose
 
-Offers the same katas, practice timer, log and schedule as the command line
-in a plain local web page, for browsing and clicking instead of typing.
+Offers the same katas, steps, practice timer, log and schedule as the
+command line in a plain local web page, for reading prompts, browsing and
+clicking instead of typing.
 
 ## ADDED Requirements
 
 ### Requirement: Local server
-`miyagi serve` SHALL start a web server bound to `127.0.0.1` only, on port 8765 unless `--port` says otherwise, using the same root and database as the CLI. It SHALL require no login.
+`miyagi serve` SHALL start a web server for the instance, bound to `127.0.0.1` only, on port 8765 unless `--port` says otherwise. It SHALL require no login.
 
 #### Scenario: Serve
 - **WHEN** the user runs `miyagi serve`
@@ -19,30 +20,37 @@ in a plain local web page, for browsing and clicking instead of typing.
 - **THEN** the system says so and exits with a non-zero status
 
 ### Requirement: Same behaviour as the CLI
-Every action the web UI offers SHALL follow the same rules as its CLI command, and both SHALL see each other's changes on the next page load or command.
+Every action in the web UI SHALL follow the same rules as its CLI command, and each SHALL see the other's changes on the next page load or command.
 
 #### Scenario: Start in CLI, finish in browser
-- **WHEN** the user runs `miyagi start python/fizzbuzz` and then finishes the attempt as `hard` in the web UI
-- **THEN** the log holds one entry with outcome `hard`
+- **WHEN** the user runs `miyagi start python/fizzbuzz` and finishes the step as `hard` in the web UI
+- **THEN** the log holds that step's result as `hard`
 
-#### Scenario: Rule refused
-- **WHEN** the user starts an attempt in the web UI while another is open
-- **THEN** the page shows the same refusal the CLI gives and nothing changes
+#### Scenario: Refusal
+- **WHEN** the user starts a kata in the web UI while another attempt is active
+- **THEN** the page shows the same refusal as the CLI and nothing changes
 
 ### Requirement: Pages
-The web UI SHALL offer: the kata tree with each kata's practice summary and schedule; a kata page with its details, artefact names and history; the open attempt with start, pause, resume, finish and abandon; what to practise next; and forms to create, edit, move and delete a kata and to add, edit and delete log entries.
+The web UI SHALL offer: the kata tree with summaries and schedule; a kata page with its details, steps and history; the active attempt with its rendered prompt and controls to start, pause, resume, park, finish, abandon and reveal; what to practise next; and forms to create, move and delete katas, manage steps, and add, correct and delete log entries.
 
-#### Scenario: Practise from the next list
-- **WHEN** the user opens the next list and starts an attempt on the first kata
-- **THEN** the open attempt is shown, running, with the kata's folder path
+#### Scenario: Prompt rendered
+- **WHEN** an attempt is active
+- **THEN** its page shows the step's `PROMPT.md` rendered as formatted text, code blocks included
 
-#### Scenario: Open attempt always visible
-- **WHEN** an attempt is open
-- **THEN** every page shows its kata, whether it is running or paused, and its duration so far
+#### Scenario: Active attempt always visible
+- **WHEN** an attempt is active
+- **THEN** every page shows its kata, step `k/n`, whether it is running or paused, its duration so far and the timebox left or overrun
 
-### Requirement: Never touches artefacts
-The web UI SHALL list a kata's artefact names but SHALL NOT show, edit or run their contents.
+### Requirement: Timebox notice
+When a running attempt's timebox is spent, an open page of the web UI SHALL show a visible notice without the user reloading.
+
+#### Scenario: Timebox spent with the page open
+- **WHEN** the page is open and the timebox runs out
+- **THEN** the page shows that the timebox is spent and offers to park or finish
+
+### Requirement: Never shows reference or work
+The web UI SHALL NOT show the contents of a `.reference/` folder except through reveal, nor show, edit or run the files in a workspace.
 
 #### Scenario: Kata page
 - **WHEN** the user opens a kata page
-- **THEN** it lists the files in the kata's folder by name only
+- **THEN** it shows each step's prompt and file names but no reference contents
