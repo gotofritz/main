@@ -5,8 +5,8 @@
 - `README.md` — project overview
 - The Architecture section below
 - `openspec/specs/` — what the app does today; `openspec/changes/` — what is
-  proposed, applied in order: `add-kata-orchestrator`, `add-kata-generation`,
-  `add-kata-hints`
+  proposed, applied in order: `add-kata-generation`, `add-kata-hints`
+  (`add-kata-orchestrator` is built and archived)
 
 ## Project Rules
 
@@ -21,7 +21,7 @@ miyagi is a personal kata orchestrator: one user, on their own machine,
 trusted. It prepares katas, times practice, records outcomes and schedules
 reviews; the user practises in their own editor and shell. Behaviour lives in
 the OpenSpec specs; this section is the shape that holds them together. Until
-the three changes in `openspec/changes/` are built, it describes the target.
+the two changes left in `openspec/changes/` are built, it describes the target.
 
 ### App and instance
 
