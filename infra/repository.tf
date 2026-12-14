@@ -1,11 +1,16 @@
-# Repo settings. The repo already exists, so it is imported, not created:
-#   terraform import github_repository.miyagi miyagi
-# Attributes left out here fall back to provider defaults, so every setting
-# that matters is spelled out. The first apply moves the repo to squash-only
-# merges, branch deletion on merge and the protect-main ruleset below.
-resource "github_repository" "miyagi" {
-  name        = "miyagi"
+# The repository's settings on GitHub. A new project made from this template
+# changes only `locals` below; imports.tf follows them.
+locals {
+  repository  = "miyagi"
   description = "A personal organiser of programming katas"
+  # miyagi is the template for new projects; a repository made from it sets false.
+  is_template = true
+}
+
+resource "github_repository" "this" {
+  name        = local.repository
+  description = local.description
+  is_template = local.is_template
   visibility  = "public"
 
   has_issues      = true
@@ -51,7 +56,7 @@ locals {
 
 resource "github_repository_ruleset" "main" {
   name        = "protect-main"
-  repository  = github_repository.miyagi.name
+  repository  = github_repository.this.name
   target      = "branch"
   enforcement = "active"
 
@@ -85,5 +90,27 @@ resource "github_repository_ruleset" "main" {
         integration_id = local.github_actions_app_id
       }
     }
+  }
+}
+
+# A Claude Code cloud session is told to push to claude/<something>; AGENTS.md
+# names branches otherwise, and .claude/hooks/check-branch-name.sh refuses them
+# locally. Deleting one stays allowed, so old ones can go.
+resource "github_repository_ruleset" "blocked_branches" {
+  name        = "blocked branches"
+  repository  = github_repository.this.name
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = ["refs/heads/claude/**"]
+      exclude = []
+    }
+  }
+
+  rules {
+    creation = true
+    update   = true
   }
 }

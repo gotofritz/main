@@ -10,7 +10,7 @@ SHELL := bash
 ARGS ?=
 TERRAFORM ?= terraform
 
-.PHONY: help audit coverage coverage-badge infra infra-token install lint lint-fix qa release test test-cov \
+.PHONY: help audit coverage coverage-badge infra infra-env install lint lint-fix qa release test test-cov \
 	test-hooks typecheck
 
 help: ## List the available targets
@@ -38,12 +38,17 @@ coverage-badge: ## Write the last test run's coverage total to badge-out/coverag
 	printf '{"schemaVersion": 1, "label": "coverage", "message": "%s%%", "color": "%s"}\n' \
 		"$$pct" "$$color" > badge-out/coverage.json
 
-infra: infra-token ## Terraform: show GitHub repo setting changes, apply on yes (needs GITHUB_TOKEN)
+# CI applies infra/ on merge to main (.github/workflows/terraform.yml); this is
+# for a plan, or an apply in a pinch, from this machine, against the same state
+# in HCP Terraform (`terraform login` once first).
+infra: infra-env ## Terraform: show GitHub repo setting changes, apply on yes (needs the variables in .env_template)
 	$(TERRAFORM) -chdir=infra init -input=false
 	$(TERRAFORM) -chdir=infra apply
 
-infra-token: ## Check GITHUB_TOKEN is set
-	@if [ -z "$${GITHUB_TOKEN:-}" ]; then echo "GITHUB_TOKEN not set: see 'Repository settings' in README.md" >&2; exit 1; fi
+infra-env: ## Check the variables make infra needs are set
+	@for v in GITHUB_TOKEN TF_CLOUD_ORGANIZATION TF_WORKSPACE; do \
+		if [ -z "$${!v:-}" ]; then echo "$$v not set: see .env_template and README.md" >&2; exit 1; fi; \
+	done
 
 install: ## Install the dependencies from uv.lock and the git hooks (pre-commit)
 	uv sync --locked --all-groups

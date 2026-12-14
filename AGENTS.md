@@ -200,6 +200,7 @@ source .venv/bin/activate
   messages, `make qa` on Python changes
 - CI via GitHub Actions: `make qa`, a weekly dependency audit, and the PR
   title check
-- Repository settings live in `infra/` (Terraform, `make infra`): change a
-  setting there, not on GitHub
+- Repository settings live in `infra/` (Terraform, state in HCP Terraform):
+  change a setting there, not on GitHub. A PR that touches it gets a plan from
+  the `Terraform` workflow; the merge to `main` applies it
 - All checks must pass before merge Project Info

@@ -184,10 +184,13 @@ badge-out/
 .DS_Store
 ._*
 
-# Terraform (infra/): local state and provider cache. The lock file is committed.
+# Terraform (infra/): provider cache, and local state files that appear only
+# when run without HCP Terraform. The real state is in HCP; the lock file is committed.
 infra/.terraform/
 infra/*.tfstate
 infra/*.tfstate.*
+infra/crash*.log
+infra/*.tfvars
 
 # Claude Code personal overrides of .claude/settings.json
 .claude/settings.local.json
