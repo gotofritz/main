@@ -6,6 +6,7 @@
   katas/<skillset>/<kata>/steps/NN-<slug>/PROMPT.md (+ files, .reference/)
   work/<skillset>/<kata>/
   .miyagi/miyagi.db
+  .miyagi/settings.toml
 ```
 """
 
@@ -26,6 +27,22 @@ NAME_RULE = (
 )
 REFERENCE = ".reference"
 GITIGNORE = "work/\n.miyagi/*.db-wal\n.miyagi/*.db-shm\n"
+SETTINGS = """\
+# Which LLM provider does which job. Keys never go here: they are read from the
+# environment variable named by key_env. `miyagi llm check` tries each job.
+
+# [generate]
+# kind = "anthropic"
+# model = "claude-opus-5-5"
+# key_env = "ANTHROPIC_API_KEY"
+# timeout = 120
+
+# [hint]
+# kind = "openai-compatible"
+# model = "mlx-community/Qwen3-8B-4bit"
+# base_url = "http://127.0.0.1:8080/v1"
+# timeout = 20
+"""
 REQUIRED = ("id", "title", "language", "test_command")
 FLAGS = ("draft", "example")
 
@@ -124,6 +141,7 @@ def init_instance(root: Path) -> Instance:
     instance.work_dir.mkdir(exist_ok=True)
     instance.db_path.parent.mkdir()
     store.connect(instance.db_path).close()
+    (instance.db_path.parent / "settings.toml").write_text(SETTINGS)
     gitignore = root / ".gitignore"
     existing = gitignore.read_text() if gitignore.exists() else ""
     gitignore.write_text(existing + GITIGNORE)

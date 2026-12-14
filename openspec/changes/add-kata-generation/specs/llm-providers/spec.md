@@ -9,11 +9,15 @@ than a crash or a hang.
 ## ADDED Requirements
 
 ### Requirement: Provider per job
-The instance's settings (`.miyagi/settings.toml`) SHALL name a provider for each job, `generate` and `hint`: its kind (`anthropic` or `openai-compatible`), model, and for `openai-compatible` a base URL. A job with no provider SHALL count as unavailable.
+The instance's settings (`.miyagi/settings.toml`) SHALL name a provider for each job, `generate` and `hint`: its kind (`anthropic` or `openai-compatible`), model, and for `openai-compatible` a base URL. A job with no provider SHALL count as unavailable. `miyagi init` SHALL write a placeholder `.miyagi/settings.toml` showing both jobs, every line commented out, so a new instance has no provider until the user sets one.
 
 #### Scenario: Cloud for generation, local for hints
 - **WHEN** settings give `generate` an `anthropic` provider and `hint` an `openai-compatible` provider at `http://127.0.0.1:8080/v1`
 - **THEN** generation calls Anthropic and hints call the local server
+
+#### Scenario: Placeholder settings
+- **WHEN** the user runs `miyagi init`
+- **THEN** `.miyagi/settings.toml` exists with a commented-out example for `generate` and `hint`, and no job has a provider
 
 #### Scenario: Not configured
 - **WHEN** the user runs `miyagi generate` and no `generate` provider is set

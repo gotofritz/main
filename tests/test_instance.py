@@ -31,6 +31,9 @@ def test_init_makes_the_instance(tmp_path: Path) -> None:
     assert (tmp_path / "my-katas" / "work").is_dir()
     assert (tmp_path / "my-katas" / ".miyagi" / "miyagi.db").is_file()
     assert "work/" in (tmp_path / "my-katas" / ".gitignore").read_text().splitlines()
+    settings = tmp_path / "my-katas" / ".miyagi" / "settings.toml"
+    assert tomllib.loads(settings.read_text()) == {}
+    assert "# [generate]" in settings.read_text()
     assert instance.root == tmp_path / "my-katas"
 
 

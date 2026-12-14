@@ -130,7 +130,8 @@ your workspace or your history.
 #### Providers
 
 Each job (`generate`, and `hint` later) has a provider in
-`.miyagi/settings.toml`, checked in with the instance:
+`.miyagi/settings.toml`, checked in with the instance. `miyagi init` writes
+one with every line commented out:
 
 ```toml
 [generate]

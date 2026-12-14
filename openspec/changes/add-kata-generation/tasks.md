@@ -2,7 +2,7 @@
 
 ## 1. Providers
 
-- [x] 1.1 Add `llm/settings.py` reading `.miyagi/settings.toml` per job, and `llm/fake.py`; verify the "Provider per job" scenarios in `tests/llm/test_settings.py`
+- [x] 1.1 Add `llm/settings.py` reading `.miyagi/settings.toml` per job (with a commented-out placeholder written by `miyagi init`), and `llm/fake.py`; verify the "Provider per job" scenarios in `tests/llm/test_settings.py`
 - [x] 1.2 Add `OpenAICompatibleProvider` over `httpx` with timeouts and error mapping; verify with a stub HTTP transport in `tests/llm/test_openai_compat.py`, covering the "Failures are reported, never fatal" scenarios
 - [x] 1.3 `uv add anthropic` and add `AnthropicProvider` with key lookup from the environment; verify the "Credentials stay out of the instance" scenarios with the SDK's HTTP layer stubbed
 - [x] 1.4 Add `miyagi llm check`; verify the "Provider check" scenario through `tests/test_cli.py` and document provider setup (including `mlx_lm.server`) in `README.md`
