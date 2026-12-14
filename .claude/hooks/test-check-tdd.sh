@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Tests for check-tdd.sh. Run: bash .claude/hooks/test-check-tdd.sh (or make test-hooks)
 #
-# Copied from anklipper, with every gated path under extension/: the hook
-# checks the extension's TypeScript and Svelte and nothing else (#162).
+# Ported from nutrisho's TypeScript hook to Python: the hook gates modules
+# under src/ and looks for their tests under tests/.
 set -uo pipefail
 
 HOOK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check-tdd.sh"
@@ -52,54 +52,30 @@ run() {
 echo "check-tdd.sh"
 
 # --- gated source without a test -------------------------------------------
-run block "bare .ts module with no test"          extension/src/card/draft.ts
-run block "bare .svelte component with no test"   extension/src/ui/CardEditor.svelte
-run block "bare .tsx module with no test"         extension/src/ui/Panel.tsx
+run block "module with no test"                src/miyagi/katas.py
+run block "nested module with no test"         src/miyagi/store/log.py
 
-# --- test present in an accepted location ----------------------------------
-run allow "sibling .test.ts"          extension/src/card/draft.ts  extension/src/card/draft.test.ts
-run allow "sibling .spec.ts"          extension/src/card/draft.ts  extension/src/card/draft.spec.ts
-run allow "sibling __tests__/"        extension/src/card/draft.ts  extension/src/card/__tests__/draft.test.ts
-run allow "mirrored tests/ tree"      extension/src/card/draft.ts  extension/tests/card/draft.test.ts
-run allow "component test"            extension/src/ui/CardEditor.svelte  extension/src/ui/CardEditor.test.ts
-run allow "component .svelte.test.ts" extension/src/ui/CardEditor.svelte  extension/src/ui/CardEditor.svelte.test.ts
+# --- gated source with a test ----------------------------------------------
+run allow "test at the top of tests/"   src/miyagi/katas.py      tests/test_katas.py
+run allow "mirrored tests/ tree"        src/miyagi/store/log.py  tests/store/test_log.py
+run allow "test in another folder"      src/miyagi/store/log.py  tests/test_log.py
+run allow "suffixed test name"          src/miyagi/katas.py      tests/katas_test.py
 
-# a same-stem test must not satisfy a *different* module
-run block "unrelated stem does not count"  extension/src/card/draft.ts  extension/src/card/render.test.ts
+# --- a test that does not match ---------------------------------------------
+run block "unrelated stem does not count"     src/miyagi/katas.py  tests/test_store.py
+run block "prefix of the stem does not count" src/miyagi/katas.py  tests/test_katas_extra.py
+run block "a test outside tests/ does not count" src/miyagi/katas.py  scratch/test_katas.py
 
-# --- the test files themselves ---------------------------------------------
-run allow "the .test.ts itself"     extension/src/card/draft.test.ts
-run allow "the .spec.ts itself"     extension/src/card/draft.spec.ts
-run allow "file under tests/"       extension/tests/integration/flow.ts
-run allow "file under __tests__/"   extension/src/card/__tests__/helpers.ts
-run allow "file under __mocks__/"   extension/src/card/__mocks__/anki.ts
-run allow "fixture file"            extension/src/card/fixtures/page.ts
-
-# --- exempt by kind ---------------------------------------------------------
-run allow "config file"       extension/wxt.config.ts
-run allow "vitest config"     extension/vitest.config.ts
-run allow "setup file"        extension/vitest.setup.ts
-run allow "ambient types"     extension/src/globals.d.ts
-run allow "types module"      extension/src/card/types.ts
-run allow "suffixed types"    extension/src/card/draft.types.ts
-run allow "barrel"            extension/src/card/index.ts
-run allow "WXT entrypoint"    extension/entrypoints/background.ts
-run allow "nested entrypoint" extension/src/entrypoints/sidepanel/main.ts
-run allow "preview harness"   extension/preview/main.ts
-
-# --- not gated at all -------------------------------------------------------
-run allow "markdown"          extension/docs/plans/00-plan.md
-run allow "json"              extension/package.json
-run allow "css"               extension/src/app.css
-run allow "generated output"  extension/dist/chunk.ts
-run allow "WXT build output"  extension/.output/firefox-mv3/chunk.ts
-run allow "dependency"        extension/node_modules/pkg/index.ts
-run allow "hook script"       .claude/hooks/check-tdd.sh
-
-# --- outside extension/ -----------------------------------------------------
-run allow "server code"          server/src/recipes/static/js/app.ts
-run allow "a .ts at the root"    scratch.ts
-run block "a test outside extension/ does not count" extension/src/card/draft.ts  server/tests/draft.test.ts
+# --- never gated --------------------------------------------------------------
+run allow "package __init__"   src/miyagi/__init__.py
+run allow "__main__ entrypoint" src/miyagi/__main__.py
+run allow "conftest"           tests/conftest.py
+run allow "a test itself"      tests/test_katas.py
+run allow "file under tests/"  tests/helpers.py
+run allow "markdown"           src/miyagi/README.md
+run allow "toml"               pyproject.toml
+run allow "hook script"        .claude/hooks/check-tdd.sh
+run allow "python outside src/" scripts/tool.py
 
 echo
 printf 'passed %d, failed %d\n' "$PASS" "$FAIL"
