@@ -60,9 +60,9 @@ def test_generated_kata_is_a_valid_draft(ctx: Ctx) -> None:
     assert kata.language == "python"
     assert [s.slug for s in kata.steps] == ["counter", "late-binding"]
     first = kata.steps[0]
-    assert first.prompt == "# counter\n\nDo it.\n"
-    assert first.files() == ["PROMPT.md", "counter.py", "test_counter.py"]
-    assert first.reference_files() == [("counter.py", "def make(): return 1\n")]
+    assert first.prompts[0].text == "# counter\n\nDo it.\n"
+    assert first.prompts[0].files() == ["PROMPT.md", "counter.py", "test_counter.py"]
+    assert first.prompts[0].reference_files() == [("counter.py", "def make(): return 1\n")]
     assert (first.path / "counter.py").read_text() == "def make(): ...\n"
     toml = tomllib.loads((kata.path / "kata.toml").read_text())
     assert toml["generated_by"] == {
@@ -230,6 +230,23 @@ def test_examples_are_sent_without_references(ctx: Ctx, make_kata: MakeKata) -> 
     assert "def test_x(): pass" in request
     assert "SECRET" not in request
     assert "FizzBuzz" not in request
+
+
+def test_examples_with_prompts_are_sent_without_references(
+    ctx: Ctx, make_kata: MakeKata, make_prompts: Callable[..., list[Path]]
+) -> None:
+    """A step made of prompts is sent prompt by prompt; its references stay home."""
+    path = make_kata("python/b", kata_id="p1")
+    set_flag(path, "example", value=True)
+    make_prompts(path / "steps" / "01-start", "pool", "local")
+    fake = FakeProvider([answer()])
+
+    generate(ctx, provider=fake, source=SOURCE, address="python/closures", language="python")
+
+    request = fake.calls[0].messages[0]["content"]
+    assert request.index("# pool") < request.index("# local")
+    assert "test_2.py" in request
+    assert "after pool" not in request
 
 
 def test_translate_keeps_the_steps_and_names_the_original(ctx: Ctx, make_kata: MakeKata) -> None:

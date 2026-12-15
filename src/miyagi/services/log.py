@@ -27,11 +27,20 @@ class StepResult:
     revealed: bool
     reported_by: str
     finished_at: datetime
+    prompt_index: int
+    prompt_count: int
 
     @property
     def id(self) -> str:
         """`<run>.<step>`, as shown in the history."""
         return f"{self.run_id}.{self.step_index}"
+
+    @property
+    def prompts(self) -> str | None:
+        """`i/m prompts` when the step stopped before its last prompt, else None."""
+        if self.prompt_index >= self.prompt_count:
+            return None
+        return f"{self.prompt_index}/{self.prompt_count} prompts"
 
 
 @dataclass(frozen=True)
@@ -107,6 +116,8 @@ def runs(ctx: Ctx, *, where: str = "1", params: tuple[object, ...] = ()) -> list
                 revealed=bool(a["revealed"]),
                 reported_by=a["reported_by"],
                 finished_at=from_text(a["finished_at"]),
+                prompt_index=a["prompt_index"],
+                prompt_count=a["prompt_count"],
             )
         )
     return [

@@ -1,4 +1,4 @@
-"""Attempt controls: start, pause, resume, park, finish, abandon, reveal."""
+"""Attempt controls: start, advance, pause, resume, park, finish, abandon, reveal."""
 
 from starlette.datastructures import FormData
 from starlette.requests import Request
@@ -15,6 +15,13 @@ def start(_: Request, ctx: Ctx, form: FormData) -> Response:
     """Start or continue a kata."""
     timebox = str(form.get("timebox") or "")
     sessions.start(ctx, str(form["kata"]), timebox_s=parse_duration(timebox) if timebox else None)
+    return redirect("/attempt")
+
+
+@endpoint
+def advance(_: Request, ctx: Ctx, __: FormData) -> Response:
+    """Move to the active step's next prompt."""
+    sessions.advance(ctx)
     return redirect("/attempt")
 
 
@@ -64,6 +71,7 @@ ROUTES = [
     Route(f"/{name}", handler, methods=["POST"])
     for name, handler in (
         ("start", start),
+        ("advance", advance),
         ("pause", pause),
         ("resume", resume),
         ("park", park),

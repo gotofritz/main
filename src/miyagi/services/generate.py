@@ -13,7 +13,15 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from miyagi import MiyagiError
-from miyagi.instance import REFERENCE, Kata, load_kata, parse_address, write_kata_toml
+from miyagi.instance import (
+    REFERENCE,
+    Kata,
+    Prompt,
+    Step,
+    load_kata,
+    parse_address,
+    write_kata_toml,
+)
 from miyagi.llm.provider import Message, Provider, UnusableAnswerError
 from miyagi.services import Ctx
 
@@ -138,19 +146,29 @@ def as_example(kata: Kata) -> dict[str, object]:
         "description": kata.description,
         "language": kata.language,
         "test_command": kata.test_command,
-        "steps": [
-            {
-                "slug": step.slug,
-                "prompt": step.prompt,
-                "files": [
-                    {"path": name, "contents": (step.path / name).read_text(errors="replace")}
-                    for name in step.files()
-                    if name != "PROMPT.md"
-                ],
-            }
-            for step in kata.steps
-        ],
+        "steps": [_step_example(step) for step in kata.steps],
     }
+
+
+def _step_example(step: Step) -> dict[str, object]:
+    if len(step.prompts) == 1:
+        return {"slug": step.slug, **_prompt_example(step.prompts[0])}
+    return {
+        "slug": step.slug,
+        "files": _file_examples(step.path, step.starter_files()),
+        "prompts": [{"slug": prompt.slug, **_prompt_example(prompt)} for prompt in step.prompts],
+    }
+
+
+def _prompt_example(prompt: Prompt) -> dict[str, object]:
+    names = [name for name in prompt.files() if name != "PROMPT.md"]
+    return {"prompt": prompt.text, "files": _file_examples(prompt.path, names)}
+
+
+def _file_examples(folder: Path, names: list[str]) -> list[dict[str, str]]:
+    return [
+        {"path": name, "contents": (folder / name).read_text(errors="replace")} for name in names
+    ]
 
 
 def validate(answer: object, *, steps: int | None) -> list[str]:

@@ -6,7 +6,7 @@
 - The Architecture section below
 - `openspec/specs/` — what the app does today; `openspec/changes/` — what is
   proposed, applied in order: `add-kata-generation`, `add-kata-hints`
-  (`add-kata-orchestrator` is built and archived)
+  (`add-kata-orchestrator` and `add-step-prompts` are built and archived)
 
 ## Project Rules
 
@@ -33,7 +33,8 @@ holding only data:
 <instance>/
   katas/<skillset>/<kata>/      definitions, plain files, checked in
     kata.toml                   id, title, language, test command
-    steps/NN-<slug>/            PROMPT.md, starter files, tests, .reference/
+    steps/NN-<slug>/            a sitting: PROMPT.md, starter files, tests, .reference/,
+      prompts/NN-<slug>/        or, instead, ordered prompts, each with all of those
   work/<skillset>/<kata>/       practice workspace, gitignored, reseeded per run
   .miyagi/miyagi.db             practice history (SQLite), checked in
   .miyagi/settings.toml         LLM provider per job; never keys

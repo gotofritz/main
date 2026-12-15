@@ -1,4 +1,4 @@
-"""Verify a kata: each step's tests against its reference, in a scratch folder.
+"""Verify a kata: each prompt's tests against its reference, in a scratch folder.
 
 The only code miyagi runs. It never touches the workspace or the history.
 """
@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from miyagi import MiyagiError
-from miyagi.instance import REFERENCE, Kata
+from miyagi.instance import PROMPTS, REFERENCE, Kata, Prompt, Step
 from miyagi.services import Ctx
 
 TIMEOUT_S = 120
@@ -27,24 +27,30 @@ class StepResult:
 
 
 def verify(ctx: Ctx, address: str, *, timeout_s: float = TIMEOUT_S) -> list[StepResult]:
-    """Run the test command for every step, with that step's and earlier references in place."""
+    """Run the test command for every prompt, with its and earlier references in place."""
     kata = ctx.kata(address)
     if not kata.test_command:
         raise MiyagiError(f"{kata.address} has no test command; set test_command in kata.toml")
-    return [_verify_step(kata, step.index, timeout_s=timeout_s) for step in kata.steps]
+    return [
+        _verify_prompt(kata, step, prompt, timeout_s=timeout_s)
+        for step in kata.steps
+        for prompt in step.prompts
+    ]
 
 
-def _verify_step(kata: Kata, index: int, *, timeout_s: float) -> StepResult:
-    step = kata.steps[index - 1]
-    if not step.reference_files():
-        return StepResult(index, step.slug, passed=False, output="no reference implementation")
+def _verify_prompt(kata: Kata, step: Step, prompt: Prompt, *, timeout_s: float) -> StepResult:
+    slug = step.slug if len(step.prompts) == 1 else f"{step.slug}/{prompt.slug}"
+    if not prompt.reference_files():
+        return StepResult(step.index, slug, passed=False, output="no reference implementation")
+    skip = shutil.ignore_patterns(REFERENCE, PROMPTS)
     with tempfile.TemporaryDirectory(prefix="miyagi-verify-") as scratch:
-        for earlier in kata.steps[:index]:
-            shutil.copytree(
-                earlier.path, scratch, ignore=shutil.ignore_patterns(REFERENCE), dirs_exist_ok=True
-            )
-            if (earlier.path / REFERENCE).is_dir():
-                shutil.copytree(earlier.path / REFERENCE, scratch, dirs_exist_ok=True)
+        for earlier in kata.steps[: step.index]:
+            shutil.copytree(earlier.path, scratch, ignore=skip, dirs_exist_ok=True)
+            last = prompt.index if earlier.index == step.index else len(earlier.prompts)
+            for done_prompt in earlier.prompts[:last]:
+                shutil.copytree(done_prompt.path, scratch, ignore=skip, dirs_exist_ok=True)
+                if (done_prompt.path / REFERENCE).is_dir():
+                    shutil.copytree(done_prompt.path / REFERENCE, scratch, dirs_exist_ok=True)
         try:
             done = subprocess.run(  # the user's own kata, on their request: trusted
                 kata.test_command,
@@ -57,8 +63,8 @@ def _verify_step(kata: Kata, index: int, *, timeout_s: float) -> StepResult:
             )
         except subprocess.TimeoutExpired:
             return StepResult(
-                index, step.slug, passed=False, output=f"timed out after {timeout_s:g} s"
+                step.index, slug, passed=False, output=f"timed out after {timeout_s:g} s"
             )
     return StepResult(
-        index, step.slug, passed=done.returncode == 0, output=done.stdout + done.stderr
+        step.index, slug, passed=done.returncode == 0, output=done.stdout + done.stderr
     )

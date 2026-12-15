@@ -60,7 +60,7 @@ The user SHALL mark a kata as an example with `example = true` in its `kata.toml
 - **THEN** `go/two-sum` is a draft with the same number of steps and its source names `python/two-sum`
 
 ### Requirement: Verify references
-`miyagi verify <kata>` SHALL, for each step in order, copy the starter files, the tests and the reference implementation of that and earlier steps into a scratch folder, run the kata's test command there, and report pass or fail per step. It SHALL never touch the workspace or the history.
+`miyagi verify <kata>` SHALL, for each prompt of each step in order, copy the starter files, the tests and the reference implementation of that and earlier prompts into a scratch folder, run the kata's test command there, and report pass or fail per prompt (a step of one prompt reports as the step). It SHALL never touch the workspace or the history.
 
 #### Scenario: All pass
 - **WHEN** every step's reference passes its tests
@@ -69,3 +69,7 @@ The user SHALL mark a kata as an example with `example = true` in its `kata.toml
 #### Scenario: A step fails
 - **WHEN** step 2's reference fails its tests
 - **THEN** the system reports step 2 as failing with the test output and exits non-zero
+
+#### Scenario: A step made of prompts
+- **WHEN** a step has the prompts `pool` and `local`
+- **THEN** each is verified on top of the references before it and reported as `<step>/pool` and `<step>/local`

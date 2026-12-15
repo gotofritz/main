@@ -14,7 +14,7 @@
   </tr>
   {% for step in run.steps %}
   <tr class="muted">
-    <td>{{ step.id }}</td><td colspan="2">{{ step.step_slug }}{% if step.revealed %} (revealed){% endif %}</td>
+    <td>{{ step.id }}</td><td colspan="2">{{ step.step_slug }}{% if step.prompts %} ({{ step.prompts }}){% endif %}{% if step.revealed %} (revealed){% endif %}</td>
     <td colspan="3">
       <form class="inline" method="post" action="/log/edit">
         <input type="hidden" name="id" value="{{ step.id }}">

@@ -1,0 +1,94 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Advance through prompts
+`miyagi advance` SHALL move the active attempt to its step's next prompt without stopping or restarting the clock: it SHALL copy that prompt's starter files and tests into the workspace (overwriting files of the same name, keeping the user's other files), write its `PROMPT.md`, and print it. On the last prompt it SHALL refuse and suggest `miyagi done`.
+
+#### Scenario: Next prompt
+- **WHEN** an attempt is running at prompt 1 of 3 and the user runs `miyagi advance`
+- **THEN** the attempt is at prompt 2, still running with its time so far, and prompt 2's `PROMPT.md` and tests are in the workspace next to the user's files
+
+#### Scenario: Last prompt
+- **WHEN** the attempt is at the step's last prompt and the user runs `miyagi advance`
+- **THEN** the system refuses, suggests `miyagi done <outcome>`, and changes nothing
+
+#### Scenario: Nothing active
+- **WHEN** no attempt is active and the user runs `miyagi advance`
+- **THEN** the system says so and changes nothing
+
+## MODIFIED Requirements
+
+### Requirement: Runs and attempts
+A run SHALL be one pass through a kata's steps in order; each step in a run is practised in one attempt, which goes through the step's prompts in order. A kata SHALL have at most one run in progress. At most one attempt SHALL be active (running or paused) at a time across all katas; others may be parked.
+
+#### Scenario: Second active attempt
+- **WHEN** an attempt is active and the user starts another kata
+- **THEN** the system refuses, names the active attempt, and changes nothing
+
+### Requirement: Start or continue
+`miyagi start <kata>` SHALL continue the kata's parked attempt at the prompt it had reached if there is one, else start an attempt on the first prompt of the next step of its run in progress, else start a new run at step 1, prompt 1. It SHALL print the current prompt and the workspace path.
+
+#### Scenario: New run
+- **WHEN** `python/fizzbuzz` has no run in progress and the user runs `miyagi start python/fizzbuzz`
+- **THEN** a run starts, step 1's attempt is running at its first prompt, and that prompt and the workspace path are printed
+
+#### Scenario: Next step
+- **WHEN** step 1 of the run was finished and the user starts the kata again
+- **THEN** an attempt on step 2 is running at its first prompt
+
+#### Scenario: Continue parked
+- **WHEN** step 2's attempt was parked at prompt 3 and the user starts the kata
+- **THEN** that same attempt is running again at prompt 3, which is printed, and its workspace is untouched
+
+### Requirement: Workspace
+The workspace SHALL be `work/<skillset>/<kata>/`. A new run SHALL empty it. Starting a step SHALL copy in the step's own starter files and then its first prompt's starter files and tests, overwriting files of the same name and keeping the user's other files, and write that prompt's `PROMPT.md`. A `.reference/` folder SHALL never be copied.
+
+#### Scenario: New run clears old work
+- **WHEN** the workspace holds the user's solution from an earlier run and a new run starts
+- **THEN** the workspace holds only step 1's starter files, its first prompt's starter files and tests, and that prompt's `PROMPT.md`
+
+#### Scenario: Steps build on each other
+- **WHEN** the user wrote `solution.py` in step 1 and step 2 starts
+- **THEN** `solution.py` is still there, next to step 2's first prompt's tests and `PROMPT.md`
+
+### Requirement: Timebox and park
+`miyagi start --timebox <duration>` SHALL set how long the user means to work in this sitting. `status` and the web UI SHALL show the time left, or the overrun once it is spent. `miyagi park` SHALL end the sitting without an outcome; the attempt stays on its step and prompt, so a user can stop anywhere in a step and pick up there another day.
+
+#### Scenario: Timebox spent
+- **WHEN** the user started with `--timebox 25m` and has worked 30 minutes unpaused
+- **THEN** `miyagi status` shows the timebox overrun by 5 minutes and the attempt is still running
+
+#### Scenario: Park
+- **WHEN** the user runs `miyagi park` at prompt 2
+- **THEN** no attempt is active, the attempt is parked at prompt 2 with its time so far, and its kata shows as in progress
+
+### Requirement: Finish a step
+`miyagi done <outcome>` SHALL finish the active attempt with `easy`, `normal`, `hard` or `wrong` and an optional note, at whatever prompt it has reached, and record that prompt and the step's prompt count. Finishing a paused attempt SHALL end it when it was paused. Finishing the last step SHALL complete the run, whose outcome is its worst step outcome (`wrong` worst, then `hard`, `normal`, `easy`).
+
+#### Scenario: Middle step
+- **WHEN** the user finishes step 1 of 3 with `hard`
+- **THEN** the step is logged as `hard` and the run stays in progress at step 2
+
+#### Scenario: Finished before the last prompt
+- **WHEN** the user runs `miyagi done hard` at prompt 3 of 5
+- **THEN** the step is logged as `hard` having reached prompt 3 of 5
+
+#### Scenario: Last step
+- **WHEN** the steps of a run were `easy`, `hard` and now `normal`
+- **THEN** the run is complete with outcome `hard`
+
+#### Scenario: Invalid outcome
+- **WHEN** the user runs `miyagi done meh`
+- **THEN** the system refuses, lists the four outcomes, and the attempt stays active
+
+### Requirement: Status
+`miyagi status` SHALL show the active attempt (kata, step `k/n`, prompt `i/m`, running or paused, duration so far, timebox left or overrun) and every parked attempt with the prompt it reached.
+
+#### Scenario: Nothing active
+- **WHEN** no attempt is active and none is parked
+- **THEN** the system says so and exits with status 0
+
+#### Scenario: Prompt shown
+- **WHEN** an attempt is running at prompt 2 of 4 of step 1 of 1
+- **THEN** `miyagi status` shows `step 1/1, prompt 2/4`

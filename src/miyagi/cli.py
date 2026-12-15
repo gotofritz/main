@@ -125,6 +125,7 @@ def _parser() -> argparse.ArgumentParser:
     p = command("start", "start or continue a kata")
     p.add_argument("kata")
     p.add_argument("--timebox", type=_duration, help="how long this sitting is meant to be")
+    command("advance", "move to the active step's next prompt; the clock carries on")
     command("pause", "pause the running attempt")
     command("resume", "resume the paused attempt")
     command("park", "stop for now; continue another day")
@@ -318,7 +319,13 @@ def _show(ctx: Ctx, args: argparse.Namespace) -> int:
         print(f"schedule: {_schedule_text(view)}{_progress_text(view.progress)}")
     print("steps:")
     for step in kata.steps:
-        print(f"  {step.index}. {step.slug}  ({', '.join(step.files())})")
+        if len(step.prompts) == 1:
+            print(f"  {step.index}. {step.slug}  ({', '.join(step.prompts[0].files())})")
+            continue
+        starters = step.starter_files()
+        print(f"  {step.index}. {step.slug}" + (f"  ({', '.join(starters)})" if starters else ""))
+        for prompt in step.prompts:
+            print(f"     {prompt.index}. {prompt.slug}  ({', '.join(prompt.files())})")
     return 0
 
 
@@ -344,6 +351,14 @@ def _start(ctx: Ctx, args: argparse.Namespace) -> int:
     print(f"{verb} {_attempt_line(started.attempt)}")
     print(f"Workspace: {started.workspace}\n")
     print(started.prompt)
+    return 0
+
+
+def _advance(ctx: Ctx, _: argparse.Namespace) -> int:
+    advanced = sessions.advance(ctx)
+    print(f"Advanced {_attempt_line(advanced.attempt)}")
+    print(f"Workspace: {advanced.workspace}\n")
+    print(advanced.prompt)
     return 0
 
 
@@ -408,6 +423,7 @@ def _log(ctx: Ctx, args: argparse.Namespace) -> int:
         )
         for step in record.steps:
             extra = "  revealed" if step.revealed else ""
+            extra += f"  {step.prompts}" if step.prompts else ""
             extra += f"  {step.note}" if step.note else ""
             print(
                 f"  {step.id}  {step.step_slug}  {step.outcome}  "
@@ -565,6 +581,7 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "mv": _mv,
     "rm": _rm,
     "start": _start,
+    "advance": _advance,
     "pause": _pause,
     "resume": _resume,
     "park": _park,

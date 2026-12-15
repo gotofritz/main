@@ -1,4 +1,7 @@
-"""Runs and attempts: start, pause, resume, park, finish, abandon, status, reveal.
+"""Runs and attempts: start, advance, pause, resume, park, finish, abandon, status, reveal.
+
+An attempt is one step, a sitting; it moves through the step's prompts with
+`advance`, which leaves the clock alone.
 
 An attempt is running when it is active with an open segment, paused when it
 is active without one. Its duration is the sum of its segments.
@@ -11,7 +14,7 @@ from pathlib import Path
 
 from miyagi import MiyagiError
 from miyagi.clock import from_text
-from miyagi.instance import REFERENCE, Kata, Step
+from miyagi.instance import PROMPTS, REFERENCE, Kata, Prompt, Step
 from miyagi.services import Ctx, check_outcome, worst
 
 ATTEMPT_QUERY = """
@@ -32,6 +35,8 @@ class AttemptView:
     step_index: int
     step_count: int
     step_slug: str
+    prompt_index: int
+    prompt_count: int
     state: str
     running: bool
     duration_s: int
@@ -59,6 +64,13 @@ class Started:
     prompt: str
     workspace: Path
     continued: bool
+
+
+@dataclass(frozen=True)
+class Advanced:
+    attempt: AttemptView
+    prompt: str
+    workspace: Path
 
 
 @dataclass(frozen=True)
@@ -106,6 +118,8 @@ def _view(ctx: Ctx, row: sqlite3.Row) -> AttemptView:
         step_index=row["step_index"],
         step_count=row["step_count"],
         step_slug=row["step_slug"],
+        prompt_index=row["prompt_index"],
+        prompt_count=row["prompt_count"],
         state=row["state"],
         running=running,
         duration_s=duration,
@@ -129,8 +143,11 @@ def _active(ctx: Ctx) -> AttemptView:
 
 
 def describe(attempt: AttemptView) -> str:
-    """`python/fizzbuzz step 2/3`."""
-    return f"{attempt.address} step {attempt.step_index}/{attempt.step_count}"
+    """`python/fizzbuzz step 2/3`, with `, prompt 2/4` in a step of several prompts."""
+    text = f"{attempt.address} step {attempt.step_index}/{attempt.step_count}"
+    if attempt.prompt_count > 1:
+        text += f", prompt {attempt.prompt_index}/{attempt.prompt_count}"
+    return text
 
 
 def status(ctx: Ctx) -> Status:
@@ -183,15 +200,18 @@ def start(ctx: Ctx, address: str, *, timebox_s: int | None = None) -> Started:
     progress = in_progress(ctx).get(kata.id)
     with ctx.conn:
         if progress is not None and progress.parked:
-            attempt_id = ctx.conn.execute(
-                "SELECT id FROM attempt WHERE run_id = ? AND state = 'parked'", (progress.run_id,)
-            ).fetchone()[0]
+            parked = ctx.conn.execute(
+                "SELECT id, prompt_index FROM attempt WHERE run_id = ? AND state = 'parked'",
+                (progress.run_id,),
+            ).fetchone()
+            attempt_id = parked["id"]
+            step = _step(kata, progress.next_step)
+            prompt = _prompt(kata, step, parked["prompt_index"])
             ctx.conn.execute(
                 "UPDATE attempt SET state = 'active', timebox_s = ?, sitting_started_at = ? "
                 "WHERE id = ?",
                 (timebox_s, now, attempt_id),
             )
-            step = _step(kata, progress.next_step)
         else:
             if progress is None:
                 run_id = ctx.conn.execute(
@@ -203,23 +223,54 @@ def start(ctx: Ctx, address: str, *, timebox_s: int | None = None) -> Started:
             else:
                 run_id = progress.run_id
                 step = _step(kata, progress.next_step)
+            prompt = step.prompts[0]
             attempt_id = ctx.conn.execute(
-                "INSERT INTO attempt (run_id, step_index, step_slug, state, timebox_s, "
-                "sitting_started_at) VALUES (?, ?, ?, 'active', ?, ?)",
-                (run_id, step.index, step.slug, timebox_s, now),
+                "INSERT INTO attempt (run_id, step_index, step_slug, prompt_count, state, "
+                "timebox_s, sitting_started_at) VALUES (?, ?, ?, ?, 'active', ?, ?)",
+                (run_id, step.index, step.slug, len(step.prompts), timebox_s, now),
             ).lastrowid
-            shutil.copytree(
-                step.path, folder, ignore=shutil.ignore_patterns(REFERENCE), dirs_exist_ok=True
-            )
+            if prompt.path != step.path:
+                shutil.copytree(
+                    step.path,
+                    folder,
+                    ignore=shutil.ignore_patterns(REFERENCE, PROMPTS),
+                    dirs_exist_ok=True,
+                )
+            _copy_prompt(prompt, folder)
         ctx.conn.execute(
             "INSERT INTO segment (attempt_id, started_at) VALUES (?, ?)", (attempt_id, now)
         )
     assert attempt_id is not None  # an INSERT always has a rowid
     return Started(
         attempt=_attempt(ctx, attempt_id),
-        prompt=step.prompt,
+        prompt=prompt.text,
         workspace=folder,
         continued=progress is not None and progress.parked,
+    )
+
+
+def advance(ctx: Ctx) -> Advanced:
+    """Move the active attempt to its step's next prompt; the clock carries on."""
+    attempt = _active(ctx)
+    if attempt.prompt_index >= attempt.prompt_count:
+        raise MiyagiError(
+            f"{describe(attempt)} is the last prompt; `miyagi done <outcome>` finishes the step"
+        )
+    kata = ctx.kata(attempt.address)
+    prompt = _prompt(kata, _step(kata, attempt.step_index), attempt.prompt_index + 1)
+    folder = workspace(ctx, kata)
+    with ctx.conn:
+        ctx.conn.execute(
+            "UPDATE attempt SET prompt_index = ? WHERE id = ?", (prompt.index, attempt.id)
+        )
+        _copy_prompt(prompt, folder)
+    return Advanced(attempt=_attempt(ctx, attempt.id), prompt=prompt.text, workspace=folder)
+
+
+def _copy_prompt(prompt: Prompt, folder: Path) -> None:
+    """A prompt's files over the user's work, never its reference."""
+    shutil.copytree(
+        prompt.path, folder, ignore=shutil.ignore_patterns(REFERENCE, PROMPTS), dirs_exist_ok=True
     )
 
 
@@ -230,6 +281,20 @@ def _step(kata: Kata, index: int) -> Step:
             f"`miyagi abandon --run {kata.address}` drops the run"
         )
     return kata.steps[index - 1]
+
+
+def _prompt(kata: Kata, step: Step, index: int) -> Prompt:
+    if index > len(step.prompts):
+        raise MiyagiError(
+            f"prompt {index} no longer exists in {kata.address} step {step.index}; "
+            f"`miyagi abandon {kata.address}` drops the attempt"
+        )
+    return step.prompts[index - 1]
+
+
+def current_prompt(kata: Kata, attempt: AttemptView) -> Prompt:
+    """The prompt the attempt is at."""
+    return _prompt(kata, _step(kata, attempt.step_index), attempt.prompt_index)
 
 
 def _close_segment(ctx: Ctx, attempt_id: int) -> None:
@@ -326,7 +391,8 @@ def reveal(ctx: Ctx) -> list[tuple[str, str]]:
     """The active step's reference files; marks the attempt as revealed."""
     attempt = _active(ctx)
     kata = ctx.kata(attempt.address)
-    files = _step(kata, attempt.step_index).reference_files()
+    step = _step(kata, attempt.step_index)
+    files = _prompt(kata, step, attempt.prompt_index).reference_files()
     if not files:
         raise MiyagiError(f"{describe(attempt)} has no reference implementation")
     with ctx.conn:

@@ -581,3 +581,26 @@ def test_llm_check(run: Run, instance: Instance) -> None:
     assert lines[0] == f"generate: openai-compatible local at {LOCAL}: working"
     assert lines[1].startswith("hint: openai-compatible small at http://127.0.0.1:9/v1: ")
     assert "unreachable" in lines[1]
+
+
+def test_steps_made_of_prompts(
+    run: Run, make_kata: MakeKata, make_prompts: Callable[..., list[Path]], clock: FixedClock
+) -> None:
+    """Show lists prompts; advance moves on; the log shows a step stopped early."""
+    path = make_kata("python/concurrency", kata_id="k1", steps=("01-threads",))
+    make_prompts(path / "steps/01-threads", "pool", "local", "workers")
+
+    shown = run("show", "python/concurrency").out
+    assert shown.index("1. pool") < shown.index("2. local") < shown.index("3. workers")
+    assert "test_1.py" in shown
+    assert "solution.py" not in shown
+
+    assert run("advance").code == 1
+    assert "prompt 1/3" in run("start", "python/concurrency").out
+    clock.advance(minutes=5)
+    advanced = run("advance")
+    assert "python/concurrency step 1/1, prompt 2/3" in advanced.out
+    assert "# local" in advanced.out
+    assert "5m" in run("status").out
+    run("done", "hard")
+    assert "2/3 prompts" in run("log").out

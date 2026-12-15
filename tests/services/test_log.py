@@ -199,3 +199,30 @@ def test_deleted_kata_history_is_marked(ctx: Ctx, fizzbuzz: Path) -> None:
     [run] = log.history(ctx, "python/fizzbuzz")
 
     assert run.deleted
+
+
+def test_step_stopped_early_shows_prompts_reached(
+    ctx: Ctx, make_kata: MakeKata, make_prompts: Callable[..., list[Path]], clock: FixedClock
+) -> None:
+    """Stopped early: a step finished at prompt 2 of 3 reads `2/3 prompts`."""
+    path = make_kata("python/concurrency", kata_id="k2", steps=("01-threads",))
+    make_prompts(path / "steps/01-threads", "pool", "local", "workers")
+    sessions.start(ctx, "python/concurrency")
+    sessions.advance(ctx)
+    clock.advance(minutes=10)
+    sessions.done(ctx, "hard")
+
+    [run] = log.history(ctx)
+
+    [step] = run.steps
+    assert (step.prompt_index, step.prompt_count, step.prompts) == (2, 3, "2/3 prompts")
+
+
+def test_steps_that_reached_their_last_prompt_show_no_prompts(
+    ctx: Ctx, fizzbuzz: Path, clock: FixedClock
+) -> None:
+    """A step that reached its only (or last) prompt has nothing to add."""
+    _run_through(ctx, clock, "easy", "easy")
+    log.add(ctx, "python/fizzbuzz", "easy", duration_s=300)
+
+    assert {s.prompts for run in log.history(ctx) for s in run.steps} == {None}

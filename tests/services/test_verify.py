@@ -83,3 +83,25 @@ def test_no_test_command_is_refused(ctx: Ctx, make_kata: MakeKata) -> None:
 
     with pytest.raises(MiyagiError, match="no test command"):
         verify(ctx, "sh/tiny")
+
+
+def test_each_prompt_is_verified_on_top_of_the_ones_before(
+    ctx: Ctx, make_kata: MakeKata, make_prompts: Callable[..., list[Path]]
+) -> None:
+    """A step made of prompts: each prompt's tests run with its and earlier references."""
+    path = make_kata("sh/steps", kata_id="k1", steps=("01-threads",))
+    toml = path / "kata.toml"
+    toml.write_text(toml.read_text().replace('"pytest"', json.dumps("cat log; test -f fakenet")))
+    step = path / "steps" / "01-threads"
+    (step / "fakenet").write_text("")
+    pool, local = make_prompts(step, "pool", "local")
+    (pool / ".reference" / "log").write_text("pool\n")
+    (local / ".reference" / "solution.py").unlink()
+
+    results = verify(ctx, "sh/steps")
+
+    assert [(r.index, r.slug, r.passed) for r in results] == [
+        (1, "threads/pool", True),
+        (1, "threads/local", False),
+    ]
+    assert results[1].output == "no reference implementation"
