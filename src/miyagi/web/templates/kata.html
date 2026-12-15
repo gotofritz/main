@@ -14,8 +14,17 @@
 <h2>Steps</h2>
 {% for step in kata.steps %}
   <h3>{{ step.index }}. {{ step.slug }}</h3>
-  <p class="muted">{{ step.files() | join(", ") }}</p>
-  <div class="prompt">{{ step.prompt | markdown }}</div>
+  {% if step.prompts | length == 1 %}
+  <p class="muted">{{ step.prompts[0].files() | join(", ") }}</p>
+  <div class="prompt">{{ step.prompts[0].text | markdown }}</div>
+  {% else %}
+  {% if step.starter_files() %}<p class="muted">{{ step.starter_files() | join(", ") }}</p>{% endif %}
+  {% for prompt in step.prompts %}
+  <h4>{{ step.index }}.{{ prompt.index }} {{ prompt.slug }}</h4>
+  <p class="muted">{{ prompt.files() | join(", ") }}</p>
+  <div class="prompt">{{ prompt.text | markdown }}</div>
+  {% endfor %}
+  {% endif %}
 {% endfor %}
 <form method="post" action="/kata/{{ kata.address }}/steps/add">
   <input name="slug" placeholder="slug"> at <input name="at" size="3" placeholder="end"> <button>Add step</button>

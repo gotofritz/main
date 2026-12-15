@@ -50,9 +50,18 @@ katas/<skillset>/<kata>/
   kata.toml                  id, title, description, language, test_command
   steps/01-parse/PROMPT.md   what to do, plus starter files and tests
   steps/01-parse/.reference/ a reference implementation, kept hidden
+  steps/02-evaluate/         a step made of prompts: starter files for the step,
+    prompts/01-plain/          and per prompt its PROMPT.md, tests and .reference/
+    prompts/02-mod/
 work/<skillset>/<kata>/      where you practise (gitignored)
 .miyagi/miyagi.db            practice history (SQLite)
 ```
+
+A kata is meant for about 20 to 30 minutes of prompts, coding and tests.
+Split a bigger one into steps, each a sitting of that size; within a step,
+the prompts come one after another, each building on your work so far.
+Or keep one big step and stop when your timebox runs out: `park` keeps your
+place.
 
 Names are lower-case kebab-case. Do not change a kata's `id`: its history
 is keyed by it.
@@ -61,18 +70,21 @@ is keyed by it.
 
 ```bash
 miyagi start python/fizzbuzz [--timebox 25m]  # continue, next step, or a new run
+miyagi advance                                # next prompt in the step; the clock runs on
 miyagi pause / miyagi resume
-miyagi park                                   # stop for today, keep the step
+miyagi park                                   # stop for today, keep the step and prompt
 miyagi status                                 # time so far, timebox left or overrun
-miyagi reveal                                 # show the step's reference (recorded)
+miyagi reveal                                 # show the prompt's reference (recorded)
 miyagi done easy|normal|hard|wrong [--note "..."]
 miyagi abandon [kata] [--run]                 # drop the attempt, or the whole run
 ```
 
 `start` empties the workspace for a new run, then copies in each step's
-starter files, tests and `PROMPT.md` on top of your work. A timebox is a
-target: the clock keeps running until you park or finish. A run's outcome is
-its worst step.
+starter files, tests and `PROMPT.md` on top of your work; `advance` does the
+same for the next prompt. A timebox is a target: the clock keeps running
+until you park or finish. You can finish a step before its last prompt; the
+log then shows how far you got (`2/3 prompts`). A run's outcome is its worst
+step.
 
 ### Log and schedule
 

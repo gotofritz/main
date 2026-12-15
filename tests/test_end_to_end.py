@@ -75,3 +75,41 @@ def test_cli_start_web_finish(
     cli.main(["--root", str(instance.root), "log"], clock=clock)
 
     assert "7m  hard" in capsys.readouterr().out
+
+
+def test_a_step_of_three_prompts(
+    instance: Instance,
+    make_kata: Callable[..., Path],
+    make_prompts: Callable[..., list[Path]],
+    clock: FixedClock,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Start, advance, park, start at the same prompt, advance, done."""
+    path = make_kata("python/concurrency", kata_id="k1", steps=("01-threads",))
+    make_prompts(path / "steps/01-threads", "pool", "local", "workers")
+    work = instance.root / "work/python/concurrency"
+
+    def miyagi(*args: str) -> str:
+        assert cli.main(["--root", str(instance.root), *args], clock=clock) == 0
+        return capsys.readouterr().out
+
+    assert "# pool" in miyagi("start", "python/concurrency")
+    (work / "mine.py").write_text("my work")
+    clock.advance(minutes=8)
+    assert "prompt 2/3" in miyagi("advance")
+    clock.advance(minutes=4)
+    miyagi("park")
+    clock.advance(hours=20)
+    continued = miyagi("start", "python/concurrency")
+    assert "prompt 2/3" in continued
+    assert "# local" in continued
+    clock.advance(minutes=6)
+    assert "prompt 3/3" in miyagi("advance")
+    assert (work / "mine.py").read_text() == "my work"
+    assert sorted(p.name for p in work.glob("test_*.py")) == ["test_1.py", "test_2.py", "test_3.py"]
+    clock.advance(minutes=2)
+    assert "run complete: normal" in miyagi("done", "normal")
+
+    history = miyagi("log")
+    assert "20m  normal" in history
+    assert "prompts" not in history

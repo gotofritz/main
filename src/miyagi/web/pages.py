@@ -105,8 +105,8 @@ def attempt(request: Request, ctx: Ctx, _: FormData) -> Response:
     status = sessions.status(ctx)
     prompt = None
     if status.active is not None:
-        step = ctx.kata(status.active.address).steps[status.active.step_index - 1]
-        prompt = step.prompt
+        active = status.active
+        prompt = sessions.current_prompt(ctx.kata(active.address), active).text
     return render(request, ctx, "attempt.html", {"prompt": prompt})
 
 

@@ -53,6 +53,11 @@ MIGRATIONS: list[str] = [
     CREATE UNIQUE INDEX segment_one_open_per_attempt ON segment(attempt_id)
         WHERE ended_at IS NULL;
     """,
+    # Steps made of prompts: where an attempt is within its step.
+    """
+    ALTER TABLE attempt ADD COLUMN prompt_index INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE attempt ADD COLUMN prompt_count INTEGER NOT NULL DEFAULT 1;
+    """,
 ]
 
 

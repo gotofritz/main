@@ -34,7 +34,8 @@ holding only data:
 <instance>/
   katas/<skillset>/<kata>/      definitions, plain files, checked in
     kata.toml                   id, title, language, test command
-    steps/NN-<slug>/            PROMPT.md, starter files, tests, .reference/
+    steps/NN-<slug>/            a sitting: PROMPT.md, starter files, tests, .reference/,
+      prompts/NN-<slug>/        or, instead, ordered prompts, each with all of those
   work/<skillset>/<kata>/       practice workspace, gitignored, reseeded per run
   .miyagi/miyagi.db             practice history (SQLite), checked in
   .miyagi/settings.toml         LLM provider per job; never keys
