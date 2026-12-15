@@ -4,6 +4,7 @@
 <instance>/
   katas/<skillset>/<kata>/kata.toml
   katas/<skillset>/<kata>/steps/NN-<slug>/PROMPT.md (+ files, .reference/)
+  katas/<skillset>/<kata>/steps/NN-<slug>/prompts/NN-<slug>/PROMPT.md (+ files, .reference/)
   work/<skillset>/<kata>/
   .miyagi/miyagi.db
 ```
@@ -25,6 +26,7 @@ NAME_RULE = (
     "names are lower-case kebab-case: letters a-z, digits and single hyphens, like fizz-buzz"
 )
 REFERENCE = ".reference"
+PROMPTS = "prompts"
 GITIGNORE = "work/\n.miyagi/*.db-wal\n.miyagi/*.db-shm\n"
 REQUIRED = ("id", "title", "language", "test_command")
 
@@ -51,35 +53,56 @@ class Instance:
         return self.root / ".miyagi" / "miyagi.db"
 
 
+def _files(folder: Path, *, skip: tuple[str, ...]) -> list[str]:
+    """File names under `folder`, relative to it, outside any folder named in `skip`."""
+    return sorted(
+        str(p.relative_to(folder))
+        for p in folder.rglob("*")
+        if p.is_file() and not set(skip) & set(p.relative_to(folder).parts)
+    )
+
+
 @dataclass(frozen=True)
-class Step:
-    """A step of a kata, numbered from 1 in folder order."""
+class Prompt:
+    """One prompt of a step, numbered from 1; a step with `PROMPT.md` has one, the step itself."""
 
     index: int
     slug: str
     path: Path
 
     @property
-    def prompt(self) -> str:
-        """The step's `PROMPT.md`."""
+    def text(self) -> str:
+        """The prompt's `PROMPT.md`."""
         return (self.path / "PROMPT.md").read_text()
 
     def files(self) -> list[str]:
-        """The step's file names, relative to it, without the reference."""
-        return sorted(
-            str(p.relative_to(self.path))
-            for p in self.path.rglob("*")
-            if p.is_file() and REFERENCE not in p.relative_to(self.path).parts
-        )
+        """The prompt's file names, relative to it, without the reference."""
+        return _files(self.path, skip=(REFERENCE, PROMPTS))
 
     def reference_files(self) -> list[tuple[str, str]]:
-        """The reference implementation as (name, contents); only for reveal."""
+        """The reference implementation after this prompt as (name, contents); only for reveal."""
         ref = self.path / REFERENCE
         return [
             (str(p.relative_to(ref)), p.read_text(errors="replace"))
             for p in sorted(ref.rglob("*"))
             if p.is_file()
         ]
+
+
+@dataclass(frozen=True)
+class Step:
+    """A step of a kata, one sitting, numbered from 1 in folder order."""
+
+    index: int
+    slug: str
+    path: Path
+    prompts: tuple[Prompt, ...]
+
+    def starter_files(self) -> list[str]:
+        """Files for the whole step, in a step made of prompt folders; else none."""
+        if self.prompts[0].path == self.path:
+            return []
+        return _files(self.path, skip=(REFERENCE, PROMPTS))
 
 
 @dataclass(frozen=True)
@@ -221,14 +244,43 @@ def _load_steps(steps_dir: Path) -> tuple[list[Step], list[Problem]]:
         match = STEP_RE.fullmatch(step_dir.name)
         if not match or not NAME_RE.fullmatch(match[2]):
             problems.append(Problem(step_dir, f"step folders are NN-<slug>; {NAME_RULE}"))
-        elif not (step_dir / "PROMPT.md").is_file():
-            problems.append(Problem(step_dir, "no PROMPT.md"))
         else:
             found.append((int(match[1]), match[2], step_dir))
     if not found and not problems:
         problems.append(Problem(steps_dir, "no steps"))
     found.sort()
-    return [Step(i, slug, path) for i, (_, slug, path) in enumerate(found, start=1)], problems
+    steps = []
+    for i, (_, slug, path) in enumerate(found, start=1):
+        prompts, prompt_problems = _load_prompts(path, slug)
+        problems.extend(prompt_problems)
+        steps.append(Step(i, slug, path, tuple(prompts)))
+    return steps, problems
+
+
+def _load_prompts(step_dir: Path, slug: str) -> tuple[list[Prompt], list[Problem]]:
+    """The step's prompt folders, or the step itself as its only prompt."""
+    has_prompt = (step_dir / "PROMPT.md").is_file()
+    prompts_dir = step_dir / PROMPTS
+    if has_prompt and prompts_dir.is_dir():
+        return [], [Problem(step_dir, f"holds both PROMPT.md and {PROMPTS}/; keep one")]
+    if has_prompt:
+        return [Prompt(1, slug, step_dir)], []
+    if not prompts_dir.is_dir():
+        return [], [Problem(step_dir, "no PROMPT.md")]
+    problems: list[Problem] = []
+    found: list[tuple[int, str, Path]] = []
+    for prompt_dir in _subdirs(prompts_dir):
+        match = STEP_RE.fullmatch(prompt_dir.name)
+        if not match or not NAME_RE.fullmatch(match[2]):
+            problems.append(Problem(prompt_dir, f"prompt folders are NN-<slug>; {NAME_RULE}"))
+        elif not (prompt_dir / "PROMPT.md").is_file():
+            problems.append(Problem(prompt_dir, "no PROMPT.md"))
+        else:
+            found.append((int(match[1]), match[2], prompt_dir))
+    if not found and not problems:
+        problems.append(Problem(prompts_dir, "no prompts"))
+    found.sort()
+    return [Prompt(i, name, path) for i, (_, name, path) in enumerate(found, start=1)], problems
 
 
 def write_kata_toml(

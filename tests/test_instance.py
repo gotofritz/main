@@ -7,6 +7,7 @@ import pytest
 
 from miyagi import MiyagiError
 from miyagi.instance import (
+    NAME_RULE,
     Instance,
     find_instance,
     init_instance,
@@ -18,6 +19,7 @@ from miyagi.instance import (
 )
 
 MakeKata = Callable[..., Path]
+MakePrompts = Callable[..., list[Path]]
 
 
 def test_init_makes_the_instance(tmp_path: Path) -> None:
@@ -113,10 +115,13 @@ def test_load_a_kata_with_steps_in_order(instance: Instance, make_kata: MakeKata
     assert kata.description == "About it"
     assert [s.slug for s in kata.steps] == ["parse", "evaluate"]
     assert [s.index for s in kata.steps] == [1, 2]
-    assert kata.steps[0].prompt == "# 01-parse\n"
-    assert kata.steps[0].files() == ["PROMPT.md", "test_calc.py"]
-    assert kata.steps[0].reference_files() == [("calc.py", "secret")]
-    assert kata.steps[1].reference_files() == []
+    [prompt] = kata.steps[0].prompts
+    assert (prompt.index, prompt.slug, prompt.path) == (1, "parse", kata.steps[0].path)
+    assert prompt.text == "# 01-parse\n"
+    assert prompt.files() == ["PROMPT.md", "test_calc.py"]
+    assert prompt.reference_files() == [("calc.py", "secret")]
+    assert kata.steps[0].starter_files() == []
+    assert kata.steps[1].prompts[0].reference_files() == []
 
 
 def test_hand_edit_is_read(instance: Instance, make_kata: MakeKata) -> None:
@@ -195,3 +200,48 @@ def test_renumber_steps_keeps_the_given_order(instance: Instance, make_kata: Mak
 
     assert sorted(p.name for p in steps.iterdir()) == ["01-c", "02-a", "03-b"]
     assert (steps / "01-c" / "PROMPT.md").read_text() == "# 03-c\n"
+
+
+def test_a_step_made_of_prompts(
+    instance: Instance, make_kata: MakeKata, make_prompts: MakePrompts
+) -> None:
+    """Prompt folders are read in order; other files in the step are its starters."""
+    path = make_kata("python/concurrency", kata_id="k1", steps=("01-threads",))
+    step = path / "steps" / "01-threads"
+    make_prompts(step, "pool", "thread-local")
+    (step / "fakenet.py").write_text("")
+
+    [kata], problems = load_katas(instance)
+
+    assert problems == []
+    [loaded] = kata.steps
+    assert [(p.index, p.slug) for p in loaded.prompts] == [(1, "pool"), (2, "thread-local")]
+    assert loaded.prompts[1].text == "# thread-local\n"
+    assert loaded.prompts[1].files() == ["PROMPT.md", "test_2.py"]
+    assert loaded.prompts[1].reference_files() == [("solution.py", "# after thread-local\n")]
+    assert loaded.starter_files() == ["fakenet.py"]
+
+
+def test_prompt_problems(
+    instance: Instance, make_kata: MakeKata, make_prompts: MakePrompts
+) -> None:
+    """Both forms, an empty prompts/, a prompt without PROMPT.md and bad names are problems."""
+    both = make_kata("python/both", kata_id="k1") / "steps" / "01-start"
+    (both / "prompts" / "01-a").mkdir(parents=True)
+    (both / "prompts" / "01-a" / "PROMPT.md").write_text("")
+    empty = make_kata("python/empty", kata_id="k2") / "steps" / "01-start"
+    (empty / "PROMPT.md").unlink()
+    (empty / "prompts").mkdir()
+    missing = make_kata("python/missing", kata_id="k3") / "steps" / "01-start"
+    make_prompts(missing, "a", "b")
+    (missing / "prompts" / "02-b" / "PROMPT.md").unlink()
+    bad = make_kata("python/bad", kata_id="k4") / "steps" / "01-start"
+    make_prompts(bad, "a")
+    (bad / "prompts" / "Pool").mkdir()
+
+    assert sorted(_problems(instance)) == [
+        "python/bad/steps/01-start/prompts/Pool: prompt folders are NN-<slug>; " + NAME_RULE,
+        "python/both/steps/01-start: holds both PROMPT.md and prompts/; keep one",
+        "python/empty/steps/01-start/prompts: no prompts",
+        "python/missing/steps/01-start/prompts/02-b: no PROMPT.md",
+    ]

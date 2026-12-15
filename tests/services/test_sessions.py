@@ -1,5 +1,6 @@
 """Runs, attempts, the workspace and the practice timer."""
 
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -330,3 +331,129 @@ def test_run_keeps_its_step_count(ctx: Ctx, fizzbuzz: Path) -> None:
 
     with pytest.raises(MiyagiError, match="step 2 no longer exists"):
         sessions.start(ctx, "python/fizzbuzz")
+
+
+MakePrompts = Callable[..., list[Path]]
+
+
+@pytest.fixture
+def concurrency(make_kata: MakeKata, make_prompts: MakePrompts) -> Path:
+    """A one-step kata of three prompts, with a starter for the whole step."""
+    path = make_kata("python/concurrency", kata_id="k2", steps=("01-threads",))
+    step = path / "steps" / "01-threads"
+    make_prompts(step, "pool", "thread-local", "workers")
+    (step / "fakenet.py").write_text("net")
+    return path
+
+
+def _files(folder: Path) -> list[str]:
+    return sorted(p.name for p in folder.iterdir())
+
+
+def test_start_shows_the_first_prompt(ctx: Ctx, concurrency: Path) -> None:
+    """The step's starters and its first prompt's files are copied; the first prompt is shown."""
+    started = sessions.start(ctx, "python/concurrency")
+
+    assert started.prompt == "# pool\n"
+    assert (started.attempt.prompt_index, started.attempt.prompt_count) == (1, 3)
+    assert _files(started.workspace) == ["PROMPT.md", "fakenet.py", "test_1.py"]
+    assert sessions.describe(started.attempt) == "python/concurrency step 1/1, prompt 1/3"
+
+
+def test_advance_keeps_the_clock_and_the_work(
+    ctx: Ctx, concurrency: Path, clock: FixedClock
+) -> None:
+    """Advancing copies the next prompt over the user's work; the clock carries on."""
+    started = sessions.start(ctx, "python/concurrency")
+    (started.workspace / "mine.py").write_text("my work")
+    clock.advance(minutes=10)
+
+    advanced = sessions.advance(ctx)
+
+    assert advanced.prompt == "# thread-local\n"
+    assert advanced.attempt.prompt_index == 2
+    assert advanced.attempt.running
+    assert advanced.attempt.duration_s == 600
+    assert (started.workspace / "PROMPT.md").read_text() == "# thread-local\n"
+    assert _files(started.workspace) == [
+        "PROMPT.md",
+        "fakenet.py",
+        "mine.py",
+        "test_1.py",
+        "test_2.py",
+    ]
+
+
+def test_advance_refuses_after_the_last_prompt(ctx: Ctx, concurrency: Path) -> None:
+    """On the last prompt, advance suggests done."""
+    sessions.start(ctx, "python/concurrency")
+    sessions.advance(ctx)
+    sessions.advance(ctx)
+
+    with pytest.raises(MiyagiError, match=r"last prompt.*miyagi done"):
+        sessions.advance(ctx)
+    assert _active(ctx).prompt_index == 3
+
+
+def test_advance_with_nothing_active(ctx: Ctx) -> None:
+    """No attempt, nothing to advance."""
+    with pytest.raises(MiyagiError, match="no attempt is active"):
+        sessions.advance(ctx)
+
+
+def test_park_and_resume_at_the_same_prompt(ctx: Ctx, concurrency: Path) -> None:
+    """A parked attempt resumes at its prompt with the workspace untouched."""
+    started = sessions.start(ctx, "python/concurrency")
+    sessions.advance(ctx)
+    (started.workspace / "mine.py").write_text("my work")
+    sessions.park(ctx)
+
+    again = sessions.start(ctx, "python/concurrency")
+
+    assert again.continued
+    assert again.prompt == "# thread-local\n"
+    assert again.attempt.prompt_index == 2
+    assert (started.workspace / "mine.py").read_text() == "my work"
+
+
+def test_reveal_shows_the_current_prompt(ctx: Ctx, concurrency: Path) -> None:
+    """Reveal is the reference as it stands after the current prompt."""
+    sessions.start(ctx, "python/concurrency")
+    sessions.advance(ctx)
+
+    assert sessions.reveal(ctx) == [("solution.py", "# after thread-local\n")]
+
+
+def test_done_before_the_last_prompt(ctx: Ctx, concurrency: Path) -> None:
+    """Finishing early records the prompt reached."""
+    sessions.start(ctx, "python/concurrency")
+    sessions.advance(ctx)
+
+    finished = sessions.done(ctx, "hard")
+
+    assert finished.run_complete
+    assert (finished.attempt.prompt_index, finished.attempt.prompt_count) == (2, 3)
+
+
+def test_a_prompt_removed_while_parked(ctx: Ctx, concurrency: Path) -> None:
+    """A prompt deleted by hand under a parked attempt is refused, not crashed on."""
+    sessions.start(ctx, "python/concurrency")
+    sessions.advance(ctx)
+    sessions.advance(ctx)
+    sessions.park(ctx)
+    shutil.rmtree(concurrency / "steps" / "01-threads" / "prompts" / "03-workers")
+
+    with pytest.raises(MiyagiError, match="prompt 3 no longer exists"):
+        sessions.start(ctx, "python/concurrency")
+
+
+def test_current_prompt(ctx: Ctx, concurrency: Path) -> None:
+    """The prompt an attempt is at, for the pages to render."""
+    sessions.start(ctx, "python/concurrency")
+    sessions.advance(ctx)
+    attempt = sessions.status(ctx).active
+    assert attempt is not None
+
+    prompt = sessions.current_prompt(ctx.kata("python/concurrency"), attempt)
+
+    assert (prompt.index, prompt.slug) == (2, "thread-local")

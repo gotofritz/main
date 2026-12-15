@@ -1,7 +1,7 @@
 <div class="status" id="status" hx-get="/status" hx-trigger="every 10s" hx-swap="outerHTML">
 {% set active = status.active %}
 {% if active %}
-  <strong><a href="/attempt">{{ active.address }} step {{ active.step_index }}/{{ active.step_count }}</a></strong>
+  <strong><a href="/attempt">{{ active.address }} step {{ active.step_index }}/{{ active.step_count }}{% if active.prompt_count > 1 %}, prompt {{ active.prompt_index }}/{{ active.prompt_count }}{% endif %}</a></strong>
   ({{ active.step_slug }}), {{ "running" if active.running else "paused" }},
   {{ active.duration_s | duration }} so far
   {%- if active.timebox_left_s is not none %}

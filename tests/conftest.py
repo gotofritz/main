@@ -33,6 +33,20 @@ def write_kata(
     return path
 
 
+def write_prompts(step: Path, *slugs: str) -> list[Path]:
+    """Turn a step into one made of prompts `01-<slug>`, `02-<slug>`, … with tests and references."""
+    (step / "PROMPT.md").unlink(missing_ok=True)
+    folders = []
+    for n, slug in enumerate(slugs, start=1):
+        folder = step / "prompts" / f"{n:02d}-{slug}"
+        (folder / ".reference").mkdir(parents=True)
+        (folder / "PROMPT.md").write_text(f"# {slug}\n")
+        (folder / f"test_{n}.py").write_text(f"# test {slug}\n")
+        (folder / ".reference" / "solution.py").write_text(f"# after {slug}\n")
+        folders.append(folder)
+    return folders
+
+
 @pytest.fixture
 def instance(tmp_path: Path) -> Instance:
     """Instance."""
@@ -43,6 +57,12 @@ def instance(tmp_path: Path) -> Instance:
 def make_kata(instance: Instance) -> Callable[..., Path]:
     """`make_kata("python/fizzbuzz", kata_id=...)` writes a kata into `instance`."""
     return partial(write_kata, instance)
+
+
+@pytest.fixture
+def make_prompts() -> Callable[..., list[Path]]:
+    """`make_prompts(step_path, "pool", "thread-local")` gives a step prompt folders."""
+    return write_prompts
 
 
 @pytest.fixture

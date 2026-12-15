@@ -121,3 +121,23 @@ def test_sync_katas_adds_new_and_revives_deleted(conn: sqlite3.Connection) -> No
     rows = {r["id"]: r for r in conn.execute("SELECT * FROM kata")}
     assert rows["k1"]["deleted_at"] is None
     assert rows["k3"]["first_seen_at"] == "now"
+
+
+def test_attempts_from_before_prompts_read_as_prompt_one_of_one(db_path: Path) -> None:
+    """An attempt made under the first migration has reached its only prompt."""
+    old = sqlite3.connect(db_path)
+    old.executescript(f"BEGIN; {store.MIGRATIONS[0]}; PRAGMA user_version = 1; COMMIT;")
+    old.execute("INSERT INTO kata VALUES ('k1', 'python/a', 'A', '2026-12-01T12:00:00Z', NULL)")
+    old.execute(
+        "INSERT INTO run (kata_id, started_at, step_count) VALUES ('k1', '2026-12-01T12:00:00Z', 1)"
+    )
+    old.execute(
+        "INSERT INTO attempt (run_id, step_index, step_slug, state) VALUES (1, 1, 'start', 'parked')"
+    )
+    old.commit()
+    old.close()
+
+    conn = store.connect(db_path)
+
+    row = conn.execute("SELECT prompt_index, prompt_count FROM attempt").fetchone()
+    assert tuple(row) == (1, 1)

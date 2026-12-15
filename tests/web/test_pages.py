@@ -143,3 +143,36 @@ def test_htmx_is_vendored(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "htmx" in response.text
+
+
+def test_steps_made_of_prompts(
+    client: TestClient,
+    make_kata: MakeKata,
+    make_prompts: Callable[..., list[Path]],
+    ctx: Ctx,
+    clock: FixedClock,
+) -> None:
+    """The kata page lists prompts; the attempt shows `prompt i/m`; Advance moves on."""
+    path = make_kata("python/concurrency", kata_id="k1", steps=("01-threads",))
+    make_prompts(path / "steps/01-threads", "pool", "local", "workers")
+
+    kata = client.get("/kata/python/concurrency").text
+    assert kata.index("<h1>pool</h1>") < kata.index("<h1>local</h1>")
+    assert "test_3.py" in kata
+    assert "after pool" not in kata
+
+    sessions.start(ctx, "python/concurrency")
+    clock.advance(minutes=7)
+    attempt = client.get("/attempt").text
+    assert "<h1>pool</h1>" in attempt
+    assert "prompt 1/3" in attempt
+    assert 'action="/advance"' in attempt
+    assert "prompt 1/3" in client.get("/status").text
+
+    advanced = client.post("/advance")
+    assert advanced.status_code == 200
+    assert "<h1>local</h1>" in advanced.text
+    assert "prompt 2/3" in advanced.text
+    assert "7m" in advanced.text
+    client.post("/advance")
+    assert 'action="/advance"' not in client.get("/attempt").text
