@@ -117,5 +117,11 @@ None. Katas and settings without a `complete` provider are unaffected.
 
 ## Open Questions
 
+- A later change may replace or enrich `prompt add` with an LLM, probably
+  through a chat client: the author talks through what the next prompt
+  should cover and gets the placeholders, or a first reference, filled in.
+  The folder layout and `prompt complete` stay as they are, so it is
+  additive.
+
 - Whether `prompt complete` should accept a free-text instruction
   (`--ask "use pytest parametrize"`): additive, later.
