@@ -5,9 +5,8 @@
 - `README.md` — project overview
 - The Architecture section below
 - `openspec/specs/` — what the app does today; `openspec/changes/` — what is
-  proposed, applied in order: `add-step-prompts`, `add-kata-generation`,
-  `add-kata-hints`
-  (`add-kata-orchestrator` is built and archived)
+  proposed, applied in order: `add-kata-generation`, `add-kata-hints`
+  (`add-kata-orchestrator` and `add-step-prompts` are built and archived)
 
 ## Project Rules
 
