@@ -4,21 +4,21 @@
 
 Helps the author build a kata prompt by prompt: miyagi makes the folders and
 placeholders, the author writes the reference solution and rough notes, and
-an LLM turns those into tests and a finished prompt that miyagi checks
+an LLM turns those into tests, stubs and a finished prompt that miyagi checks
 against the solution.
 
 ## ADDED Requirements
 
 ### Requirement: Add a prompt
-`miyagi prompt add <kata> <step> <slug>` SHALL create `prompts/NN-<slug>/` in the step, after its last prompt or at `--at <position>` (renumbering the others), holding a placeholder `PROMPT.md` and a placeholder reference solution in `.reference/` named for the kata's language. Run inside a step folder, `<kata>` and `<step>` MAY be left out. The slug SHALL follow the naming rules of `kata-catalogue`.
+`miyagi prompt add <kata> <step> <slug>` SHALL create `prompts/NN-<slug>/` in the step, after its last prompt or at `--at <position>` (renumbering the others), holding a placeholder `PROMPT.md`, a placeholder implementation file for the practiser, and a placeholder reference solution of the same name in `.reference/`, both named for the kata's language. Run inside a step folder, `<kata>` and `<step>` MAY be left out. The slug SHALL follow the naming rules of `kata-catalogue`.
 
 #### Scenario: Add to a step of prompts
 - **WHEN** the user runs `miyagi prompt add python/concurrency 1 thread-local` and step 1 has one prompt
-- **THEN** `steps/01-threads/prompts/02-thread-local/` holds a `PROMPT.md` with a heading and an empty bullet list, and `.reference/solution.py` with a placeholder comment
+- **THEN** `steps/01-threads/prompts/02-thread-local/` holds a `PROMPT.md` with a heading and an empty bullet list, and `solution.py` and `.reference/solution.py` each with a placeholder comment
 
 #### Scenario: A language miyagi does not know
 - **WHEN** the kata's language is `cobol`
-- **THEN** the placeholder reference is `.reference/solution.txt`
+- **THEN** the placeholders are `solution.txt` and `.reference/solution.txt`
 
 #### Scenario: From inside the step
 - **WHEN** the user runs `miyagi prompt add workers` inside `katas/python/concurrency/steps/01-threads/`
@@ -29,11 +29,11 @@ against the solution.
 - **THEN** those files, `.reference/` included, move to `prompts/01-evaluate/`, and `prompts/02-mod/` is added
 
 ### Requirement: Complete a prompt
-`miyagi prompt complete <kata> <step> <prompt>` (or `<prompt>` alone inside a step folder) SHALL ask the `complete` provider for test files and a finished `PROMPT.md`, and SHALL save the rough notes as `.reference/NOTES.md` (once; a later run reads its notes from there), write the returned files into the prompt folder, overwriting files of the same name, and report what it wrote. It SHALL never write outside the prompt folder.
+`miyagi prompt complete <kata> <step> <prompt>` (or `<prompt>` alone inside a step folder) SHALL ask the `complete` provider for test files, a finished `PROMPT.md` and an implementation file derived from each reference file, and SHALL save the rough notes as `.reference/NOTES.md` (once; a later run reads its notes from there), write the returned files into the prompt folder, overwriting files of the same name, and report what it wrote. It SHALL never write outside the prompt folder.
 
 #### Scenario: Complete
 - **WHEN** prompt 2 holds a written reference solution and a rough `PROMPT.md` of bullet points, and the user runs `miyagi prompt complete 2` inside the step
-- **THEN** the prompt folder holds new tests and a finished `PROMPT.md`, `.reference/NOTES.md` holds the bullet points, and the system lists the files it wrote
+- **THEN** the prompt folder holds new tests, a finished `PROMPT.md` and an implementation file, `.reference/NOTES.md` holds the bullet points, and the system lists the files it wrote
 
 #### Scenario: Run again
 - **WHEN** the user runs `miyagi prompt complete 2` a second time
@@ -43,6 +43,20 @@ against the solution.
 - **WHEN** the prompt's reference solution or its `PROMPT.md` is still the placeholder
 - **THEN** the system says which, calls no provider, and changes nothing
 
+### Requirement: Implementation files
+An implementation file SHALL have the same path as its reference file and keep its structure: every function, class and method the reference defines, with the same signature, a body that does nothing (`pass` in Python), and a comment or docstring saying what it is meant to achieve, without saying how.
+
+#### Scenario: Stubs from the reference
+- **WHEN** `.reference/solution.py` defines `fetch(url: str) -> bytes` and `fetch_all(urls: list[str]) -> list[bytes]`
+- **THEN** `solution.py` defines both with the same signatures, a `pass` body and a docstring each, and no line of their implementation
+
+### Requirement: The practiser's work is never overwritten
+When an earlier prompt or the step's starters already give the practiser a file at an implementation file's path, the system SHALL NOT write that implementation file, since advancing would overwrite the practiser's work; the signatures of what this prompt adds SHALL go into the finished `PROMPT.md` instead.
+
+#### Scenario: A file the practiser already has
+- **WHEN** prompt 1 gives `solution.py` and prompt 2's reference adds `fetch_all` to `solution.py`
+- **THEN** prompt 2 gets no `solution.py`, and its `PROMPT.md` shows the signature of `fetch_all`
+
 ### Requirement: What the provider sees
 A completion request SHALL hold the kata's title, language and test command; the step's starter files; the `PROMPT.md` and tests of every earlier prompt in the kata; the references of this and earlier prompts; and this prompt's rough notes. It SHALL hold nothing from `work/` or the practice history.
 
@@ -51,14 +65,14 @@ A completion request SHALL hold the kata's title, language and test command; the
 - **THEN** the request holds prompt 1's `PROMPT.md`, tests and reference, and prompt 2's notes and reference
 
 ### Requirement: Completed prompts are checked
-After writing, the system SHALL verify the prompt as `miyagi verify` does, and SHALL also run its tests without this prompt's reference (earlier prompts' references in place). It SHALL report a failure with the test output, and SHALL warn when the tests pass without the reference, since they then check nothing new. When the tests fail with the reference, it SHALL ask the provider once more with the failure output before reporting.
+After writing, the system SHALL verify the prompt as `miyagi verify` does, and SHALL also run its tests with the prompt's implementation files instead of its reference (earlier prompts' references in place). It SHALL report a failure with the test output, and SHALL warn when the tests pass without the reference, since they then check nothing new. When the tests fail with the reference, it SHALL ask the provider once more with the failure output before reporting.
 
 #### Scenario: Tests pass only with the solution
-- **WHEN** the returned tests pass with the reference and fail without it
+- **WHEN** the returned tests pass with the reference and fail with the implementation files
 - **THEN** the system reports the prompt as complete
 
 #### Scenario: Tests that check nothing
-- **WHEN** the returned tests also pass without this prompt's reference
+- **WHEN** the returned tests also pass with the implementation files
 - **THEN** the system keeps the files and warns that the tests do not need the solution
 
 #### Scenario: Tests that fail

@@ -19,17 +19,18 @@ here.
 ## What Changes
 
 - **Prompt scaffolding**: `miyagi prompt add` makes a prompt folder in a step
-  with a placeholder `PROMPT.md` (a heading and a bullet list to fill in) and
-  a placeholder reference solution. A step that still holds a single
-  `PROMPT.md` becomes a step of prompts on the first `prompt add`, its files
+  with a placeholder `PROMPT.md` (a heading and a bullet list to fill in), a
+  placeholder implementation file and a placeholder reference solution. A
+  step that still holds a single `PROMPT.md` becomes a step of prompts on the first `prompt add`, its files
   moving into `prompts/01-<step slug>/`.
 - **The author's part**: write the real reference solution and a rough
   `PROMPT.md` of bullet points, by hand, in their own editor.
 - **Completion**: `miyagi prompt complete` sends the rough prompt, the
-  reference solution and the kata's context to an LLM, which returns tests and
-  a polished `PROMPT.md`. miyagi writes them, keeps the rough notes, and
-  verifies the prompt: the tests must pass with the reference in place and
-  fail without it.
+  reference solution and the kata's context to an LLM, which returns tests, a
+  polished `PROMPT.md`, and an implementation file derived from the reference:
+  the same functions and signatures with empty bodies and comments saying what
+  each should do. miyagi writes them, keeps the rough notes, and verifies the
+  prompt: the tests must pass with the reference and fail with the stubs.
 - **Verify**: `miyagi verify <kata>` runs every prompt's tests against its
   reference, as in `add-kata-generation`.
 - **LLM providers**: as in `add-kata-generation`, a provider per job

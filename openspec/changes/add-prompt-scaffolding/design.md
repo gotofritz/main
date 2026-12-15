@@ -24,8 +24,6 @@ proposal.md for the why and the two specs for the behaviour.
 - Generating katas, steps or solutions from a source (dropped).
 - Translating a kata to another language (dropped; may come back as its own
   change).
-- Starter files from the LLM: the workspace builds on the user's own earlier
-  work, and the first prompt's starters are the author's to write.
 - `prompt mv` and `prompt rm`: prompts are folders, moved and removed by hand.
 - Web UI for authoring: the author works in an editor and a shell.
 
@@ -41,8 +39,9 @@ current directory, since that is where the author is while writing.
 ### Placeholders that cannot be mistaken for work
 
 `PROMPT.md` starts as `# <Slug as title>` followed by a comment line saying to
-replace it with bullet points, and an empty `- `; the reference starts as one
-comment line in the language (`# write your solution here` for Python).
+replace it with bullet points, and an empty `- `; the reference and the
+implementation file start as one comment line in the language
+(`# write your solution here` for Python).
 `complete` recognises both by comparing with what `add` wrote, and refuses to
 call a provider while either is unchanged. A small table maps known languages
 to an extension and comment marker; anything else gets `solution.txt`.
@@ -53,9 +52,11 @@ One request per prompt: the kata's title, language and test command; step
 starters; every earlier prompt's `PROMPT.md` and tests, so the style and test
 layout stay consistent; the references of this and earlier prompts, so it
 knows what already exists and what is new; and the rough notes. The answer is
-JSON against a schema: `{prompt: str, tests: [{path, contents}]}`. Paths must
-be relative, inside the prompt folder, and must not be `PROMPT.md` or under
-`.reference/`; anything else is an unusable answer. The prompt template is a
+JSON against a schema: `{prompt: str, tests: [{path, contents}],
+implementation: [{path, contents}]}`. Paths must be relative, inside the
+prompt folder, and must not be `PROMPT.md` or under `.reference/`; an
+implementation path must match a reference file. Anything else is an unusable
+answer. The prompt template is a
 versioned file in the package (`complete-v1.md`).
 
 ### Rough notes are kept in `.reference/NOTES.md`
@@ -66,11 +67,25 @@ practiser never sees them but the author and later runs do. A second
 safe. Alternative: rely on git to recover the notes; rejected because an
 instance need not be a git repo and re-running would compound.
 
+### Implementation files are stubs of the reference
+
+The practiser's file mirrors the reference: same path, same functions and
+signatures, `pass` bodies, and a docstring or comment per function saying
+what it should achieve. The model writes it, since the comments need the
+notes; miyagi checks that its paths match reference files.
+
+`advance` copies a prompt's files over the workspace, so a stub for a file
+the practiser already has from an earlier prompt would wipe their work. For
+such a file, no stub is written; the new signatures go into `PROMPT.md`. The
+model is told which paths the practiser already has, and miyagi drops any
+stub for them. Alternative: merge stubs into the practiser's file at
+`advance`; rejected, since that means parsing and editing the user's code.
+
 ### Check with and without the solution
 
 After writing, the prompt is verified twice in scratch folders: with all
 references up to and including this prompt (must pass), and with this
-prompt's reference left out (should fail). Passing without the reference
+prompt's implementation files in place of its reference (should fail). Passing without the reference
 means the tests do not exercise what the prompt asks for: a warning, not an
 error, because a prompt that only refactors can legitimately keep the tests
 green. A failure with the reference gets one retry with the test output fed
@@ -86,10 +101,11 @@ placeholder `settings.toml` from `init`, `llm check`. Removed: `sources/`,
 
 ## Risks / Trade-offs
 
-- [Tests that pass for the wrong reason] → the without-reference run, and the
+- [Tests that pass for the wrong reason] → the run against the stubs, and the
   author reads the tests before practising.
-- [The polished prompt gives the answer away] → the prompt template says not
-  to; the author reviews it; the notes are kept to start again.
+- [The polished prompt or the stubs give the answer away] → the prompt
+  template says not to; the author reviews them; the notes are kept to start
+  again.
 - [Local models still produce weak tests] → choose the provider per job;
   the check catches failing tests and vacuous ones.
 - [Running tests means running code] → only the author's own kata, on their
