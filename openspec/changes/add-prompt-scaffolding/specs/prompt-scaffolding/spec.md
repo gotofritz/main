@@ -10,19 +10,7 @@ against the solution.
 ## ADDED Requirements
 
 ### Requirement: Add a prompt
-`miyagi prompt add <kata> <step> <slug>` SHALL create `prompts/NN-<slug>/` in the step, after its last prompt or at `--at <position>` (renumbering the others), holding a placeholder `PROMPT.md` and a reference solution in `.reference/`. Run inside a step folder, `<kata>` and `<step>` MAY be left out. The slug SHALL follow the naming rules of `kata-catalogue`.
-
-#### Scenario: Add to a step of prompts
-- **WHEN** the user runs `miyagi prompt add python/concurrency 1 thread-local` and step 1 has one prompt, `pool`
-- **THEN** `steps/01-threads/prompts/02-thread-local/` holds a `PROMPT.md` with a heading and an empty bullet list, and `.reference/` holds a copy of `pool`'s reference
-
-#### Scenario: The first prompt of a kata
-- **WHEN** the user adds the first prompt of a Python kata
-- **THEN** its folder holds `solution.py` and `.reference/solution.py`, each with a placeholder comment
-
-#### Scenario: A language miyagi does not know
-- **WHEN** the kata's language is `cobol`
-- **THEN** the placeholders are `solution.txt` and `.reference/solution.txt`
+`miyagi prompt add <kata> <step> <slug>` SHALL create `prompts/NN-<slug>/` in the step, after its last prompt or at `--at <position>` (renumbering the others). Run inside a step folder, `<kata>` and `<step>` MAY be left out. The slug SHALL follow the naming rules of `kata-catalogue`.
 
 #### Scenario: From inside the step
 - **WHEN** the user runs `miyagi prompt add workers` inside `katas/python/concurrency/steps/01-threads/`
@@ -32,12 +20,16 @@ against the solution.
 - **WHEN** the user adds a prompt `mod` to step `02-evaluate`, which holds `PROMPT.md` and `test_evaluate.py`
 - **THEN** those files, `.reference/` included, move to `prompts/01-evaluate/`, and `prompts/02-mod/` is added
 
-### Requirement: Placeholders for first and later prompts
-The first prompt of a kata SHALL get a placeholder reference and a placeholder implementation file for the practiser, both named for the kata's language. A later prompt SHALL get a copy of the previous prompt's reference to extend (without its `NOTES.md`), and no implementation file; it counts as a placeholder while it still equals that copy.
+### Requirement: One prompt, one set of files
+Every new prompt SHALL get its own placeholders: a `PROMPT.md` with a heading and an empty bullet list, an implementation file for the practiser named after the prompt's slug and the kata's language, and a reference file of the same name in `.reference/`, each with a placeholder comment. Nothing SHALL be carried over from earlier prompts; a prompt that builds on earlier code leaves the author to copy it in by hand.
 
-#### Scenario: Later prompt
-- **WHEN** a step's second prompt is added
-- **THEN** its `.reference/` equals the first prompt's and it holds no implementation file
+#### Scenario: Python
+- **WHEN** the user runs `miyagi prompt add python/concurrency 1 thread-local`
+- **THEN** `steps/01-threads/prompts/02-thread-local/` holds `PROMPT.md`, `thread_local.py` and `.reference/thread_local.py`
+
+#### Scenario: A language miyagi does not know
+- **WHEN** the kata's language is `cobol` and the slug is `pool`
+- **THEN** the placeholders are `pool.txt` and `.reference/pool.txt`
 
 ### Requirement: Complete a prompt
 `miyagi prompt complete <kata> <step> <prompt>` (or `<prompt>` alone inside a step folder) SHALL ask the `complete` provider for test files, a finished `PROMPT.md` and an implementation file derived from each reference file, and SHALL save the rough notes as `.reference/NOTES.md` (once; a later run reads its notes from there), write the returned files into the prompt folder, overwriting files of the same name, and report what it wrote. It SHALL never write outside the prompt folder.
@@ -58,19 +50,8 @@ The first prompt of a kata SHALL get a placeholder reference and a placeholder i
 An implementation file SHALL have the same path as its reference file and keep its structure: every function, class and method the reference defines, with the same signature, a body that does nothing (`pass` in Python), and a comment or docstring saying what it is meant to achieve, without saying how.
 
 #### Scenario: Stubs from the reference
-- **WHEN** `.reference/solution.py` defines `fetch(url: str) -> bytes` and `fetch_all(urls: list[str]) -> list[bytes]`
-- **THEN** `solution.py` defines both with the same signatures, a `pass` body and a docstring each, and no line of their implementation
-
-### Requirement: The practiser's work is never overwritten
-A file reaches the practiser's workspace when a prompt folder or a step's starters hold it outside `.reference/`. When an earlier prompt or starter in the kata already holds a file at an implementation file's path, the system SHALL NOT write that implementation file, since advancing would overwrite the practiser's work; the signatures of what this prompt adds SHALL go into the finished `PROMPT.md` instead.
-
-#### Scenario: A file the practiser already has
-- **WHEN** prompt 1's folder holds `solution.py` and prompt 2's reference adds `fetch_all` to `solution.py`
-- **THEN** prompt 2 gets no `solution.py`, and its `PROMPT.md` shows the signature of `fetch_all`
-
-#### Scenario: A new file in a later prompt
-- **WHEN** prompt 2's reference adds `workers.py`, which no earlier prompt holds
-- **THEN** prompt 2 gets a `workers.py` stub
+- **WHEN** `.reference/pool.py` defines `fetch(url: str) -> bytes` and `fetch_all(urls: list[str]) -> list[bytes]`
+- **THEN** `pool.py` defines both with the same signatures, a `pass` body and a docstring each, and no line of their implementation
 
 ### Requirement: What the provider sees
 A completion request SHALL hold the kata's title, language and test command; the step's starter files; the `PROMPT.md` and tests of every earlier prompt in the kata; the references of this and earlier prompts; and this prompt's rough notes. It SHALL hold nothing from `work/` or the practice history.

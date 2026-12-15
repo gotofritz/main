@@ -6,9 +6,9 @@
 
 ## 2. Prompt scaffolding
 
-- [ ] 2.1 `services/scaffold.py`: `add_prompt` with placeholder prompt, implementation and reference per language, `--at`, and converting a single-`PROMPT.md` step; verify the "Add a prompt" scenarios
+- [ ] 2.1 `services/scaffold.py`: `add_prompt` with placeholder prompt, implementation and reference named after the slug, `--at`, and converting a single-`PROMPT.md` step; verify the "Add a prompt" scenarios
 - [ ] 2.2 Resolve `<kata>` and `<step>` from the current directory inside a step folder; verify "From inside the step"
-- [ ] 2.3 `complete_prompt`: refuse placeholders, gather context, call the `complete` provider with `complete-v1.md` and the answer schema, validate paths, keep `.reference/NOTES.md`, write files; drop stubs for files the practiser already has; verify the "Complete a prompt" and "Implementation files" scenarios with the fake provider
+- [ ] 2.3 `complete_prompt`: refuse placeholders, gather context, call the `complete` provider with `complete-v1.md` and the answer schema, validate paths, keep `.reference/NOTES.md`, write files; verify the "Complete a prompt" and "Implementation files" scenarios with the fake provider
 - [ ] 2.4 Check with the reference and with the stubs, warn on vacuous tests, one retry on failing tests; verify the "Completed prompts are checked" scenarios
 
 ## 3. CLI and docs

@@ -36,6 +36,16 @@ rather than `new-prompt` and `complete-prompt`: one help entry, room for
 more verbs later. Inside a step folder the kata and step come from the
 current directory, since that is where the author is while writing.
 
+### One prompt, one set of files
+
+Each prompt gets its own placeholders, named after its slug
+(`thread_local.py` for `thread-local` in Python), so prompts never share a
+file and `advance` never copies a prompt's file over one the practiser wrote
+for an earlier prompt. A prompt that builds on earlier code is the author's
+to set up by hand for now: they copy what they need into its reference.
+Alternatives, kept for later: seeding a prompt's reference from the previous
+one, or merging stubs into the practiser's existing files.
+
 ### Placeholders that cannot be mistaken for work
 
 `PROMPT.md` starts as `# <Slug as title>` followed by a comment line saying to
@@ -43,14 +53,8 @@ replace it with bullet points, and an empty `- `; the reference and the
 implementation file start as one comment line in the language
 (`# write your solution here` for Python).
 `complete` recognises both by comparing with what `add` wrote, and refuses to
-call a provider while either is unchanged.
-
-References are cumulative (each is the solution after its prompt), so a later
-prompt's reference starts as a copy of the previous one, for the author to
-extend; it counts as a placeholder while it still equals that copy. Only the
-first prompt of a kata gets a placeholder implementation file: a later one
-would overwrite the practiser's file of the same name on `advance`. A small table maps known languages
-to an extension and comment marker; anything else gets `solution.txt`.
+call a provider while either is unchanged. A small table maps known languages
+to an extension and comment marker; anything else gets `.txt`.
 
 ### What the provider sees
 
@@ -79,16 +83,6 @@ The practiser's file mirrors the reference: same path, same functions and
 signatures, `pass` bodies, and a docstring or comment per function saying
 what it should achieve. The model writes it, since the comments need the
 notes; miyagi checks that its paths match reference files.
-
-`advance` copies a prompt's files over the workspace, so a stub for a file
-the practiser already has from an earlier prompt would wipe their work.
-"Already has" is decided by path alone, with no LLM: a file the practiser has
-is one that an earlier prompt folder or step starter of the kata holds outside
-`.reference/`. For
-such a file, no stub is written; the new signatures go into `PROMPT.md`. The
-model is told which paths the practiser already has, and miyagi drops any
-stub for them. Alternative: merge stubs into the practiser's file at
-`advance`; rejected, since that means parsing and editing the user's code.
 
 ### Check with and without the solution
 
