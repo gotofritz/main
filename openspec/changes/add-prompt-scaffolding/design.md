@@ -43,7 +43,13 @@ replace it with bullet points, and an empty `- `; the reference and the
 implementation file start as one comment line in the language
 (`# write your solution here` for Python).
 `complete` recognises both by comparing with what `add` wrote, and refuses to
-call a provider while either is unchanged. A small table maps known languages
+call a provider while either is unchanged.
+
+References are cumulative (each is the solution after its prompt), so a later
+prompt's reference starts as a copy of the previous one, for the author to
+extend; it counts as a placeholder while it still equals that copy. Only the
+first prompt of a kata gets a placeholder implementation file: a later one
+would overwrite the practiser's file of the same name on `advance`. A small table maps known languages
 to an extension and comment marker; anything else gets `solution.txt`.
 
 ### What the provider sees
@@ -75,7 +81,10 @@ what it should achieve. The model writes it, since the comments need the
 notes; miyagi checks that its paths match reference files.
 
 `advance` copies a prompt's files over the workspace, so a stub for a file
-the practiser already has from an earlier prompt would wipe their work. For
+the practiser already has from an earlier prompt would wipe their work.
+"Already has" is decided by path alone, with no LLM: a file the practiser has
+is one that an earlier prompt folder or step starter of the kata holds outside
+`.reference/`. For
 such a file, no stub is written; the new signatures go into `PROMPT.md`. The
 model is told which paths the practiser already has, and miyagi drops any
 stub for them. Alternative: merge stubs into the practiser's file at
