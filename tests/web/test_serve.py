@@ -1,4 +1,4 @@
-"""`miyagi serve`: loopback only, port 8765 unless told otherwise."""
+"""`miyagi serve`: loopback only, port 7531 unless told otherwise."""
 
 import socket
 from typing import Any
@@ -29,9 +29,9 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def test_serve_binds_to_loopback_on_8765(instance: Instance, calls: list[dict[str, Any]]) -> None:
-    """The default is 127.0.0.1:8765."""
-    assert serve.DEFAULT_PORT == 8765
+def test_serve_binds_to_loopback_on_7531(instance: Instance, calls: list[dict[str, Any]]) -> None:
+    """The default is 127.0.0.1:7531."""
+    assert serve.DEFAULT_PORT == 7531
     serve.serve(instance, port=_free_port())
 
     assert calls[0]["host"] == "127.0.0.1"

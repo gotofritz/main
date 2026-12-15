@@ -152,7 +152,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("skillset", nargs="?")
     p.add_argument("-n", type=int, default=5, dest="count")
     p = command("serve", "serve the web UI on 127.0.0.1")
-    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--port", type=int, default=7531)
     return parser
 
 
