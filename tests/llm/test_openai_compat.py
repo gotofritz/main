@@ -6,7 +6,7 @@ from collections.abc import Callable
 import httpx2
 import pytest
 
-from miyagi.llm.openai_compat import OpenAICompatibleProvider
+from miyagi.llm.openai_compat import MAX_TOKENS, OpenAICompatibleProvider
 from miyagi.llm.provider import ProviderError, UnusableAnswerError
 
 URL = "http://127.0.0.1:8080/v1"
@@ -51,6 +51,7 @@ def test_sends_system_messages_and_schema_and_reads_the_json() -> None:
     assert str(seen[0].url) == f"{URL}/chat/completions"
     assert seen[0].headers["authorization"] == "Bearer sk-local"
     assert body["model"] == "local-model"
+    assert body["max_tokens"] == MAX_TOKENS  # servers' defaults are too small for a file
     assert body["messages"] == [
         {"role": "system", "content": "be brief"},
         {"role": "user", "content": "hi"},
@@ -101,6 +102,13 @@ def test_failures_are_one_line_reasons(handler: Handler, message: str) -> None:
         (answer('{"a": 1', finish_reason="length"), "cut off"),
         (httpx2.Response(200, text="<html>"), "not a chat completion"),
         (httpx2.Response(200, json={"choices": []}), "not a chat completion"),
+        (
+            httpx2.Response(
+                200,
+                json={"choices": [{"finish_reason": "length", "message": {"reasoning": "hm"}}]},
+            ),
+            "ran out of tokens",
+        ),
         (
             httpx2.Response(200, json={"error": {"message": "prompt too long"}}),
             "not a chat completion: .*prompt too long",
