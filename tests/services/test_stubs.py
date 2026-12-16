@@ -1,6 +1,6 @@
 """Python stubs built from a reference with `ast`, no LLM."""
 
-from miyagi.services.stubs import python_stub
+from miyagi.services.stubs import python_stub, script_dependencies
 
 REFERENCE = '''\
 # /// script
@@ -97,3 +97,12 @@ def test_names_a_signature_needs_are_kept() -> None:
 def test_not_python_gives_none() -> None:
     """Source that does not parse gives no stub, so the LLM can try."""
     assert python_stub("def broken(:\n") is None
+
+
+def test_script_dependencies_come_from_the_pep_723_block() -> None:
+    """The `dependencies` of a leading `# /// script` block; none without one."""
+    assert script_dependencies(REFERENCE) == ["httpx"]
+    assert script_dependencies("import os\n") == []
+    assert script_dependencies("# /// script\n# dependencies = [\n#   'a>=1',\n# ]\n# ///\n") == [
+        "a>=1"
+    ]

@@ -26,3 +26,4 @@
 - [x] 4.5 Python stubs built with `ast` (`services/stubs.py`), skipping the stubs request
 - [x] 4.6 No retries in `prompt complete`; `--verbose` prints each request and the raw reply
 - [x] 4.7 Save each part as it arrives (`.reference/BRIEF.md`); `--brief`, `--stubs`, `--tests`, `--prompt` run only those parts
+- [x] 4.8 A Python `pytest` test command runs through uv with the references' PEP 723 dependencies; `start` and `advance` print it

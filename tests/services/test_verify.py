@@ -8,7 +8,7 @@ import pytest
 
 from miyagi import MiyagiError
 from miyagi.services import Ctx
-from miyagi.services.verify import run_prompt, verify
+from miyagi.services.verify import prompt_test_command, run_prompt, verify
 
 MakeKata = Callable[..., Path]
 # Passes when answer.txt says "ok"; shows what it found.
@@ -126,3 +126,54 @@ def test_run_a_prompt_without_its_reference(ctx: Ctx, make_kata: MakeKata) -> No
 
     assert not result.passed
     assert result.output.startswith("no")
+
+
+SCRIPT = '# /// script\n# dependencies = ["httpx", "rich>=13"]\n# ///\n\nimport httpx\n'
+
+
+@pytest.mark.parametrize(
+    ("language", "command", "references", "expected"),
+    [
+        (
+            "python",
+            "pytest",
+            [SCRIPT],
+            "uv run --with pytest --with httpx --with 'rich>=13' pytest",
+        ),
+        (
+            "python",
+            "pytest -q",
+            [SCRIPT, SCRIPT],
+            "uv run --with pytest --with httpx --with 'rich>=13' pytest -q",
+        ),
+        ("python", "pytest", ["import os\n"], "pytest"),
+        ("python", "uv run pytest", [SCRIPT], "uv run pytest"),
+        ("rust", "pytest", [SCRIPT], "pytest"),
+    ],
+)
+def test_python_dependencies_reach_the_test_command(
+    ctx: Ctx,
+    make_kata: MakeKata,
+    language: str,
+    command: str,
+    references: list[str],
+    expected: str,
+) -> None:
+    """Pytest runs through uv with what the references' PEP 723 blocks need, up to this prompt."""
+    path = make_kata("python/deps", kata_id="k1", steps=("01-a", "02-b", "03-c"))
+    toml = path / "kata.toml"
+    toml.write_text(
+        toml.read_text()
+        .replace('"pytest"', json.dumps(command))
+        .replace('"python"', json.dumps(language))
+    )
+    for step, text in zip(("01-a", "02-b"), references, strict=False):
+        reference = _prompt(path, step) / ".reference"
+        reference.mkdir()
+        (reference / "x.py").write_text(text)
+    third = _prompt(path, "03-c") / ".reference"
+    third.mkdir()
+    (third / "late.py").write_text('# /// script\n# dependencies = ["later"]\n# ///\n')
+    kata = ctx.kata("python/deps")
+
+    assert prompt_test_command(kata, kata.steps[1], kata.steps[1].prompts[0]) == expected

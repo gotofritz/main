@@ -38,6 +38,17 @@ A new Python reference file SHALL start with inline script metadata (PEP 723) li
 - **WHEN** the user adds prompt `thread-local` to a Python kata
 - **THEN** `.reference/thread_local.py` starts with a `# /// script` block holding `dependencies = []`
 
+### Requirement: Python dependencies reach the tests
+For a Python kata whose test command starts with `pytest`, wherever miyagi runs or shows the test command (`verify`, the checks of `prompt complete`, `start` and `advance`), it SHALL run it as `uv run --with pytest --with <dependency> … <test command>`, with the dependencies of the PEP 723 blocks in the reference files of this prompt and every earlier one. Without such dependencies, or with any other test command, the command SHALL be used as written.
+
+#### Scenario: A reference that needs httpx
+- **WHEN** a Python prompt's reference starts with a PEP 723 block listing `httpx`, and the kata's test command is `pytest`
+- **THEN** its tests run as `uv run --with pytest --with httpx pytest`
+
+#### Scenario: A test command of the author's own
+- **WHEN** the kata's test command is `uv run pytest`
+- **THEN** it is used as written
+
 ### Requirement: Complete a prompt
 `miyagi prompt complete <kata> <step> <prompt>` (or `<prompt>` alone inside a step folder) SHALL ask the `complete` provider for test files, a finished `PROMPT.md` and an implementation file derived from each reference file, and SHALL save the rough notes as `.reference/NOTES.md` (once; a later run reads its notes from there), write the returned files into the prompt folder, overwriting files of the same name, and report what it wrote. It SHALL never write outside the prompt folder.
 

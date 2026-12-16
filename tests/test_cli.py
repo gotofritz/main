@@ -197,6 +197,7 @@ def test_session_commands(run: Run, make_kata: MakeKata, clock: FixedClock) -> N
     assert "python/fizzbuzz step 1/2" in started.out
     assert "# 01-parse" in started.out
     assert "work/python/fizzbuzz" in started.out
+    assert "Tests: pytest" in started.out
     clock.advance(minutes=30)
     status = run("status")
     assert "running" in status.out

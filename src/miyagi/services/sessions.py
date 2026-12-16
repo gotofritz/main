@@ -16,6 +16,7 @@ from miyagi import MiyagiError
 from miyagi.clock import from_text
 from miyagi.instance import NOT_COPIED, Kata, Prompt, Step
 from miyagi.services import Ctx, check_outcome, worst
+from miyagi.services.verify import prompt_test_command
 
 ATTEMPT_QUERY = """
     SELECT attempt.*, run.kata_id, run.step_count, kata.address, kata.title
@@ -64,6 +65,7 @@ class Started:
     prompt: str
     workspace: Path
     continued: bool
+    test_command: str
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,7 @@ class Advanced:
     attempt: AttemptView
     prompt: str
     workspace: Path
+    test_command: str
 
 
 @dataclass(frozen=True)
@@ -238,6 +241,7 @@ def start(ctx: Ctx, address: str, *, timebox_s: int | None = None) -> Started:
         prompt=prompt.text,
         workspace=folder,
         continued=progress is not None and progress.parked,
+        test_command=prompt_test_command(kata, step, prompt),
     )
 
 
@@ -249,14 +253,20 @@ def advance(ctx: Ctx) -> Advanced:
             f"{describe(attempt)} is the last prompt; `miyagi done <outcome>` finishes the step"
         )
     kata = ctx.kata(attempt.address)
-    prompt = _prompt(kata, _step(kata, attempt.step_index), attempt.prompt_index + 1)
+    step = _step(kata, attempt.step_index)
+    prompt = _prompt(kata, step, attempt.prompt_index + 1)
     folder = workspace(ctx, kata)
     with ctx.conn:
         ctx.conn.execute(
             "UPDATE attempt SET prompt_index = ? WHERE id = ?", (prompt.index, attempt.id)
         )
         _copy_prompt(prompt, folder)
-    return Advanced(attempt=_attempt(ctx, attempt.id), prompt=prompt.text, workspace=folder)
+    return Advanced(
+        attempt=_attempt(ctx, attempt.id),
+        prompt=prompt.text,
+        workspace=folder,
+        test_command=prompt_test_command(kata, step, prompt),
+    )
 
 
 def _copy_prompt(prompt: Prompt, folder: Path) -> None:

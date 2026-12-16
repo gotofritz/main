@@ -343,7 +343,8 @@ def _start(ctx: Ctx, args: argparse.Namespace) -> int:
     started = sessions.start(ctx, args.kata, timebox_s=args.timebox)
     verb = "Continuing" if started.continued else "Started"
     print(f"{verb} {_attempt_line(started.attempt)}")
-    print(f"Workspace: {started.workspace}\n")
+    print(f"Workspace: {started.workspace}")
+    print(f"Tests: {started.test_command or '-'}\n")
     print(started.prompt)
     return 0
 
@@ -351,7 +352,8 @@ def _start(ctx: Ctx, args: argparse.Namespace) -> int:
 def _advance(ctx: Ctx, _: argparse.Namespace) -> int:
     advanced = sessions.advance(ctx)
     print(f"Advanced {_attempt_line(advanced.attempt)}")
-    print(f"Workspace: {advanced.workspace}\n")
+    print(f"Workspace: {advanced.workspace}")
+    print(f"Tests: {advanced.test_command or '-'}\n")
     print(advanced.prompt)
     return 0
 

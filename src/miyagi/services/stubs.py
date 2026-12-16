@@ -9,6 +9,7 @@ reference.
 
 import ast
 import re
+import tomllib
 
 SCRIPT_BLOCK = re.compile(r"\A(# /// script\n(?:#.*\n)*?# ///\n)")
 DEFS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
@@ -78,3 +79,16 @@ def _annotation_names(tree: ast.Module) -> set[str]:
             if part is not None:
                 names |= {n.id for n in ast.walk(part) if isinstance(n, ast.Name)}
     return names
+
+
+def script_dependencies(source: str) -> list[str]:
+    """The `dependencies` of `source`'s leading PEP 723 block; none without one."""
+    block = SCRIPT_BLOCK.match(source)
+    if not block:
+        return []
+    toml = "".join(line[2:] + "\n" for line in block[1].splitlines()[1:-1])
+    try:
+        found = tomllib.loads(toml).get("dependencies", [])
+    except tomllib.TOMLDecodeError:
+        return []
+    return [d for d in found if isinstance(d, str)] if isinstance(found, list) else []

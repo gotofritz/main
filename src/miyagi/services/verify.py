@@ -3,6 +3,7 @@
 The only code miyagi runs. It never touches the workspace or the history.
 """
 
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -12,6 +13,7 @@ from pathlib import Path
 from miyagi import MiyagiError
 from miyagi.instance import NOT_COPIED, REFERENCE, Kata, Prompt, Step
 from miyagi.services import Ctx
+from miyagi.services.stubs import script_dependencies
 
 TIMEOUT_S = 120
 
@@ -38,6 +40,35 @@ def verify(ctx: Ctx, address: str, *, timeout_s: float = TIMEOUT_S) -> list[Step
     ]
 
 
+def prompt_test_command(kata: Kata, step: Step, prompt: Prompt) -> str:
+    """The kata's test command; a Python `pytest …` runs through uv with what references need.
+
+    The dependencies are those in the PEP 723 blocks of this prompt's references
+    and every earlier one, so a reference runnable with `uv run` is testable too.
+    """
+    command = kata.test_command
+    if kata.language.lower() != "python" or command.split()[:1] != ["pytest"]:
+        return command
+    needed: list[str] = []
+    for done in _prompts_up_to(kata, step, prompt):
+        for name, text in done.reference_files():
+            if name.endswith(".py"):
+                needed += [d for d in script_dependencies(text) if d not in needed]
+    if not needed:
+        return command
+    withs = " ".join(f"--with {shlex.quote(d)}" for d in ["pytest", *needed])
+    return f"uv run {withs} {command}"
+
+
+def _prompts_up_to(kata: Kata, step: Step, prompt: Prompt) -> list[Prompt]:
+    """Every prompt of the kata up to and including `prompt`, in order."""
+    found: list[Prompt] = []
+    for earlier in kata.steps[: step.index]:
+        last = prompt.index if earlier.index == step.index else len(earlier.prompts)
+        found += earlier.prompts[:last]
+    return found
+
+
 def run_prompt(
     kata: Kata, step: Step, prompt: Prompt, *, timeout_s: float, with_reference: bool = True
 ) -> StepResult:
@@ -58,7 +89,7 @@ def run_prompt(
                     shutil.copytree(done_prompt.path / REFERENCE, scratch, dirs_exist_ok=True)
         try:
             done = subprocess.run(  # the user's own kata, on their request: trusted
-                kata.test_command,
+                prompt_test_command(kata, step, prompt),
                 shell=True,
                 cwd=Path(scratch),
                 capture_output=True,

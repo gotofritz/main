@@ -201,7 +201,11 @@ know). In Python, the reference starts with inline script metadata:
 
 so `uv run .reference/thread_local.py` runs it without a `pyproject.toml`. Add
 what it imports to `dependencies`, or with `uv add --script
-.reference/thread_local.py <package>`. Each prompt has its own files; if one builds on an earlier prompt's
+.reference/thread_local.py <package>`. The tests get them too: when the test
+command starts with `pytest`, miyagi runs it as `uv run --with pytest --with
+<each dependency> pytest`, with the dependencies of this prompt's reference and
+every earlier one. `start` and `advance` print the command to use as you
+practise. Each prompt has its own files; if one builds on an earlier prompt's
 code, copy that code into its reference yourself. `--at <n>` puts the prompt
 at a position.
 
