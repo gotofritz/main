@@ -174,13 +174,13 @@ def test_rm_with_no_terminal_declines(
 def test_check_reports_problems(run: Run, make_kata: MakeKata, instance: Instance) -> None:
     """Check names the folder at fault and exits non-zero; others warn and go on."""
     make_kata("python/a", kata_id="k1", steps=("01-x", "02-evaluate"))
-    (instance.katas_dir / "python/a/steps/02-evaluate/PROMPT.md").unlink()
+    (instance.katas_dir / "python/a/steps/02-evaluate/prompts").mkdir()
 
     checked = run("check")
     listed = run("list")
 
     assert checked.code == 1
-    assert "katas/python/a/steps/02-evaluate: no PROMPT.md" in checked.out
+    assert "katas/python/a/steps/02-evaluate: holds both PROMPT.md and prompts/" in checked.out
     assert listed.code == 0
     assert "skipping" in listed.err
 
@@ -330,6 +330,14 @@ def test_show_with_history(run: Run, make_kata: MakeKata, clock: FixedClock) -> 
     assert "due on" in shown.out
     assert "in progress: step 1/2 (parked)" in shown.out
     assert "1 run" in listed.out
+
+
+def test_show_a_step_without_prompts(run: Run, make_kata: MakeKata, instance: Instance) -> None:
+    """A step with no prompts yet says so."""
+    make_kata("python/a", kata_id="k1", steps=("01-x", "02-y"))
+    (instance.katas_dir / "python/a/steps/02-y/PROMPT.md").unlink()
+
+    assert "  2. y  (no prompts yet)" in run("show", "python/a").out
 
 
 def test_local_time_in_history(run: Run, make_kata: MakeKata) -> None:

@@ -276,7 +276,12 @@ def _step(kata: Kata, index: int) -> Step:
             f"step {index} no longer exists in {kata.address}; "
             f"`miyagi abandon --run {kata.address}` drops the run"
         )
-    return kata.steps[index - 1]
+    step = kata.steps[index - 1]
+    if not step.prompts:
+        raise MiyagiError(
+            f"step {index} of {kata.address} has no prompts yet; add one with `miyagi prompt add`"
+        )
+    return step
 
 
 def _prompt(kata: Kata, step: Step, index: int) -> Prompt:

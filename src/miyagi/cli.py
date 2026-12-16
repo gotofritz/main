@@ -303,7 +303,10 @@ def _show(ctx: Ctx, args: argparse.Namespace) -> int:
     print(f"schedule: {_schedule_text(view)}{_progress_text(view.progress)}")
     print("steps:")
     for step in kata.steps:
-        if len(step.prompts) == 1:
+        if not step.prompts:
+            print(f"  {step.index}. {step.slug}  (no prompts yet)")
+            continue
+        if step.single:
             print(f"  {step.index}. {step.slug}  ({', '.join(step.prompts[0].files())})")
             continue
         starters = step.starter_files()

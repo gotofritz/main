@@ -38,7 +38,7 @@ def new_kata(
     language: str = "",
     test_command: str = "",
 ) -> Kata:
-    """Write `kata.toml` with a new id and a first step `01-start`."""
+    """Write `kata.toml` with a new id and a first step `01-start`, with no prompts yet."""
     skillset, name = new_address(address)
     path = ctx.instance.katas_dir / skillset / name
     if path.exists():
@@ -53,7 +53,6 @@ def new_kata(
         language=language,
         test_command=test_command,
     )
-    (step / "PROMPT.md").write_text(f"# {title or name}\n\n{description}\n")
     return ctx.kata(f"{skillset}/{name}")
 
 
@@ -63,7 +62,7 @@ def _check_position(kata: Kata, position: int, *, most: int) -> None:
 
 
 def add_step(ctx: Ctx, address: str, slug: str, *, position: int | None = None) -> Step:
-    """Add a step at the end or at `position`, renumbering the others."""
+    """Add a step with no prompts yet at the end or at `position`, renumbering the others."""
     slug = slugify(slug)
     kata = ctx.kata(address)
     position = position or len(kata.steps) + 1
@@ -71,7 +70,6 @@ def add_step(ctx: Ctx, address: str, slug: str, *, position: int | None = None) 
     steps_dir = kata.path / "steps"
     created = steps_dir / f"00-{slug}"
     created.mkdir()
-    (created / "PROMPT.md").write_text(f"# {slug}\n")
     ordered = [s.path for s in kata.steps]
     ordered.insert(position - 1, created)
     renumber_steps(steps_dir, ordered)

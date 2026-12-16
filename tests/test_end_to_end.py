@@ -1,7 +1,6 @@
 """Whole flows through the CLI: practice, authoring, and the web app finishing a CLI attempt."""
 
 import json
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -35,6 +34,10 @@ def test_full_flow(tmp_path: Path, clock: FixedClock, capsys: pytest.CaptureFixt
         "Classic warm-up",
     )
     miyagi("step", "add", "python/fizzbuzz", "evaluate")
+    miyagi("start", "python/fizzbuzz", code=1)  # no prompts yet
+    steps = root / "katas" / "python" / "fizzbuzz" / "steps"
+    (steps / "01-start" / "PROMPT.md").write_text("# Fizz Buzz\n\nClassic warm-up\n")
+    (steps / "02-evaluate" / "PROMPT.md").write_text("# Evaluate\n")
     assert "python/fizzbuzz: never practised" in miyagi("next")
 
     assert "Classic warm-up" in miyagi("start", "python/fizzbuzz", "--timebox", "10m")
@@ -159,7 +162,6 @@ def test_author_two_prompts_then_practise(
     )
     step = root / "katas" / "sh" / "workers" / "steps" / "01-start"
     miyagi("prompt", "add", "sh/workers", "1", "pool")
-    shutil.rmtree(step / "prompts" / "01-start")  # the placeholder step `new` made
     miyagi("prompt", "add", "sh/workers", "1", "reset")
     for n, slug in ((1, "pool"), (2, "reset")):
         folder = step / "prompts" / f"0{n}-{slug}"

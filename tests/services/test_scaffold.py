@@ -8,7 +8,7 @@ import pytest
 from miyagi import MiyagiError
 from miyagi.llm.fake import FakeProvider
 from miyagi.llm.provider import UnusableAnswerError
-from miyagi.services import Ctx
+from miyagi.services import Ctx, catalogue
 from miyagi.services.scaffold import (
     add_prompt,
     complete_prompt,
@@ -45,6 +45,18 @@ def test_add_a_prompt_with_its_own_placeholders(ctx: Ctx, concurrency: Path) -> 
     assert (folder / ".reference/thread_local.py").read_text() == placeholder_code("python")
     assert placeholder_prompt("thread-local").startswith("# Thread local\n")
     assert placeholder_code("python") == "# write your solution here\n"
+
+
+def test_add_to_a_step_without_prompts(ctx: Ctx) -> None:
+    """The first prompt of a new kata's empty step goes straight into prompts/."""
+    catalogue.new_kata(ctx, "python/calc", language="python")
+
+    prompt = add_prompt(ctx, "python/calc", 1, "parse")
+
+    step = ctx.instance.katas_dir / "python/calc/steps/01-start"
+    assert prompt.path == step / "prompts/01-parse"
+    assert sorted(p.name for p in step.iterdir()) == ["prompts"]
+    assert [p.slug for p in ctx.kata("python/calc").steps[0].prompts] == ["parse"]
 
 
 def test_add_slugifies_the_name(ctx: Ctx, concurrency: Path) -> None:

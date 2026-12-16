@@ -116,9 +116,14 @@ class Step:
     path: Path
     prompts: tuple[Prompt, ...]
 
+    @property
+    def single(self) -> bool:
+        """The step is one `PROMPT.md`, not prompt folders."""
+        return bool(self.prompts) and self.prompts[0].path == self.path
+
     def starter_files(self) -> list[str]:
         """Files for the whole step, in a step made of prompt folders; else none."""
-        if self.prompts[0].path == self.path:
+        if not self.prompts or self.single:
             return []
         return _files(self.path, skip=(REFERENCE, PROMPTS))
 
@@ -302,7 +307,7 @@ def _load_prompts(step_dir: Path, slug: str) -> tuple[list[Prompt], list[Problem
     if has_prompt:
         return [Prompt(1, slug, step_dir)], []
     if not prompts_dir.is_dir():
-        return [], [Problem(step_dir, "no PROMPT.md")]
+        return [], []
     problems: list[Problem] = []
     found: list[tuple[int, str, Path]] = []
     for prompt_dir in _subdirs(prompts_dir):
@@ -313,8 +318,6 @@ def _load_prompts(step_dir: Path, slug: str) -> tuple[list[Prompt], list[Problem
             problems.append(Problem(prompt_dir, "no PROMPT.md"))
         else:
             found.append((int(match[1]), match[2], prompt_dir))
-    if not found and not problems:
-        problems.append(Problem(prompts_dir, "no prompts"))
     found.sort()
     return [Prompt(i, name, path) for i, (_, name, path) in enumerate(found, start=1)], problems
 

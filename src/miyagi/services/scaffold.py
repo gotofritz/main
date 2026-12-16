@@ -111,8 +111,9 @@ def add_prompt(
         raise MiyagiError(f"{kata.address} has no step {step_index}")
     step = kata.steps[step_index - 1]
     prompts_dir = step.path / PROMPTS
-    if step.prompts[0].path == step.path:
+    if step.single:
         _into_first_prompt(step.path, prompts_dir / f"01-{step.slug}")
+    prompts_dir.mkdir(exist_ok=True)
     existing = sorted(p for p in prompts_dir.iterdir() if p.is_dir() and STEP_RE.fullmatch(p.name))
     if any(p.name.split("-", 1)[1] == slug for p in existing):
         raise MiyagiError(f"step {step_index} of {kata.address} already has a prompt {slug!r}")

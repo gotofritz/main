@@ -18,3 +18,55 @@ Skillset, kata, step and prompt slug names SHALL be lower-case kebab-case (`[a-z
 #### Scenario: Invalid prompt folder
 - **WHEN** a step holds `prompts/Pool/`
 - **THEN** `miyagi check` reports it with the naming rule
+
+### Requirement: Step contents
+A step SHALL be one sitting of practice, meant to take about 20–30 minutes, made of prompts in order; a kata that fits in one sitting SHALL have a single step. A step folder SHALL hold either `PROMPT.md` (a step with one prompt) or prompt folders `prompts/<NN>-<slug>/`, taken in the order of `NN`, but not both. Other files in a step with `prompts/` SHALL be starter files for the whole step. A step folder with neither SHALL be a valid step with no prompts yet.
+
+#### Scenario: Minimal step
+- **WHEN** a step holds only `PROMPT.md`
+- **THEN** the kata is valid and the step can be practised as a step with one prompt
+
+#### Scenario: Step with prompts
+- **WHEN** `steps/01-threads/` holds `prompts/01-pool/PROMPT.md` and `prompts/02-thread-local/PROMPT.md`
+- **THEN** step 1 has two prompts, `pool` then `thread-local`
+
+#### Scenario: Both forms
+- **WHEN** a step folder holds both `PROMPT.md` and `prompts/`
+- **THEN** `miyagi check` reports the step and the kata is skipped as invalid
+
+#### Scenario: Step without prompts
+- **WHEN** `steps/02-evaluate/` is empty, or holds an empty `prompts/`
+- **THEN** the kata is valid, and `show` and the web UI say step 2 has no prompts yet
+
+### Requirement: Create a kata
+`miyagi new <skillset>/<kata>` SHALL write `kata.toml` with a new id, the given title (default: the kata name), description, language and test command, and an empty first step `01-start` with no prompts. It SHALL refuse an address that is taken.
+
+#### Scenario: Create
+- **WHEN** the user runs `miyagi new python/fizzbuzz --language python --test-command "pytest" --description "Classic warm-up"`
+- **THEN** `katas/python/fizzbuzz/kata.toml` exists with those values, and `katas/python/fizzbuzz/steps/01-start/` is an empty folder
+
+#### Scenario: Address taken
+- **WHEN** the user creates a kata whose folder already exists
+- **THEN** the system refuses and changes nothing
+
+### Requirement: Manage steps
+The system SHALL add an empty step, with no prompts yet, at the end or at a given position, remove a step, and move a step to another position, renumbering step folders so their numbers stay contiguous. A kata SHALL keep at least one step. Steps can also be added by hand as folders.
+
+#### Scenario: Add a step
+- **WHEN** the user runs `miyagi step add python/fizzbuzz evaluate`
+- **THEN** `steps/02-evaluate/` exists and is empty
+
+#### Scenario: Move a step
+- **WHEN** the user moves step 3 of 3 to position 1
+- **THEN** it becomes `01-…` and the other two are renumbered `02-…` and `03-…` in their old order
+
+#### Scenario: Last step
+- **WHEN** the user removes the only step of a kata
+- **THEN** the system refuses
+
+### Requirement: Check definitions
+`miyagi check` SHALL report every kata whose definition is invalid (unreadable or incomplete `kata.toml`, no steps, a prompt folder without `PROMPT.md`, a step with both forms, a duplicate id, a bad name) with the file at fault, and exit non-zero if any. Other commands SHALL skip an invalid kata with a warning rather than fail.
+
+#### Scenario: Missing prompt
+- **WHEN** `steps/02-evaluate/prompts/01-parse/` has no `PROMPT.md`
+- **THEN** `miyagi check` names that folder and exits with a non-zero status

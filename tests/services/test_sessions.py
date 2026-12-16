@@ -50,6 +50,19 @@ def test_new_run_starts_step_one(ctx: Ctx, fizzbuzz: Path, workspace: Path) -> N
     assert sorted(p.name for p in workspace.iterdir()) == ["PROMPT.md", "test_parse.py"]
 
 
+def test_a_step_without_prompts_cannot_start(ctx: Ctx, fizzbuzz: Path, workspace: Path) -> None:
+    """A step with no prompts yet is refused, and nothing is recorded or cleared."""
+    workspace.mkdir(parents=True)
+    (workspace / "old.py").write_text("old")
+    (fizzbuzz / "steps/01-parse/PROMPT.md").unlink()
+
+    with pytest.raises(MiyagiError, match="step 1 of python/fizzbuzz has no prompts yet"):
+        sessions.start(ctx, "python/fizzbuzz")
+
+    assert ctx.conn.execute("SELECT count(*) FROM run").fetchone()[0] == 0
+    assert (workspace / "old.py").is_file()
+
+
 def test_new_run_clears_old_work(ctx: Ctx, fizzbuzz: Path, workspace: Path) -> None:
     """New run clears old work."""
     workspace.mkdir(parents=True)

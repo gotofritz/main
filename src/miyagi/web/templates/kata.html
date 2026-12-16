@@ -14,7 +14,9 @@
 <h2>Steps</h2>
 {% for step in kata.steps %}
   <h3>{{ step.index }}. {{ step.slug }}</h3>
-  {% if step.prompts | length == 1 %}
+  {% if not step.prompts %}
+  <p class="muted">No prompts yet: add one with <code>miyagi prompt add</code>.</p>
+  {% elif step.single %}
   <p class="muted">{{ step.prompts[0].files() | join(", ") }}</p>
   <div class="prompt">{{ step.prompts[0].text | markdown }}</div>
   {% else %}

@@ -76,8 +76,9 @@ A kata is made of three levels:
 - **Each prompt** (or the single `PROMPT.md`) comes with its tests, any
   starter files, and a hidden reference solution.
 
-So the smallest kata is one step with one `PROMPT.md`, which is what
-`miyagi new` makes.
+So the smallest kata you can practise is one step with one `PROMPT.md`.
+`miyagi new` and `miyagi step add` make steps with no prompts yet, for you to
+fill.
 
 ### Create it
 
@@ -89,8 +90,11 @@ miyagi new python/fizzbuzz --title "Fizz Buzz" --language python \
   --test-command pytest --description "Classic warm-up"
 ```
 
-This makes `katas/python/fizzbuzz/` with a `kata.toml` and a first step,
-`steps/01-start/PROMPT.md`. Names are lower-case kebab-case (`two-sum`,
+This makes `katas/python/fizzbuzz/` with a `kata.toml` and an empty first
+step, `steps/01-start/`, with no prompts yet. Add them with `miyagi prompt add`
+(see [Write prompts with an LLM](#write-prompts-with-an-llm)), or write
+`steps/01-start/PROMPT.md` by hand for a step with a single prompt. A step
+with no prompts cannot be started. Names are lower-case kebab-case (`two-sum`,
 `async-io`). When you create or move something you can type any name, and
 miyagi makes one: `Real Python/Fizz Buzz` becomes `real-python/fizz-buzz`, and
 `miyagi prompt add ... Non-concurrent` makes the prompt `non-concurrent`.
@@ -142,7 +146,7 @@ miyagi step mv python/fizzbuzz 3 1              # renumbers the others
 miyagi step rm python/fizzbuzz 2                # a kata keeps at least one step
 ```
 
-Add a prompt to a step with `miyagi prompt add` (see
+A new step is empty. Add a prompt to it with `miyagi prompt add` (see
 [Write prompts with an LLM](#write-prompts-with-an-llm)), or make the folder
 by hand. Rename, reorder or remove prompts by hand under `prompts/`, keeping
 the `NN-<slug>` names.

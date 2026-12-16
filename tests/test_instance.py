@@ -170,8 +170,6 @@ def _problems(instance: Instance) -> list[str]:
 def test_problems_are_found_and_the_kata_skipped(instance: Instance, make_kata: MakeKata) -> None:
     """Problems are found and the kata skipped."""
     make_kata("python/ok", kata_id="ok")
-    make_kata("python/no-prompt", kata_id="k2", steps=("01-a", "02-evaluate"))
-    (instance.katas_dir / "python/no-prompt/steps/02-evaluate/PROMPT.md").unlink()
     make_kata("python/no-steps", kata_id="k3", steps=())
     make_kata("python/Bad", kata_id="k4")
     make_kata("python/bad-step", kata_id="k5", steps=("1-x", "02-Y"))
@@ -189,7 +187,6 @@ def test_problems_are_found_and_the_kata_skipped(instance: Instance, make_kata: 
     problems = _problems(instance)
 
     assert [k.address for k in katas] == ["python/ok"]
-    assert "python/no-prompt/steps/02-evaluate: no PROMPT.md" in problems
     assert "python/no-steps/steps: no steps" in problems
     assert any(p.startswith("python/Bad: ") and "kebab-case" in p for p in problems)
     assert any(p.startswith("python/bad-step/steps/1-x: ") for p in problems)
@@ -250,16 +247,27 @@ def test_a_step_made_of_prompts(
     assert loaded.starter_files() == ["fakenet.py"]
 
 
+def test_a_step_without_prompts_is_valid(instance: Instance, make_kata: MakeKata) -> None:
+    """An empty step folder, or an empty prompts/, is a step with no prompts yet."""
+    path = make_kata("python/calc", kata_id="k1", steps=("01-a", "02-b"))
+    (path / "steps/01-a/PROMPT.md").unlink()
+    (path / "steps/02-b/PROMPT.md").unlink()
+    (path / "steps/02-b/prompts").mkdir()
+
+    katas, problems = load_katas(instance)
+
+    assert problems == []
+    assert [s.prompts for s in katas[0].steps] == [(), ()]
+    assert katas[0].steps[0].starter_files() == []
+
+
 def test_prompt_problems(
     instance: Instance, make_kata: MakeKata, make_prompts: MakePrompts
 ) -> None:
-    """Both forms, an empty prompts/, a prompt without PROMPT.md and bad names are problems."""
+    """Both forms, a prompt without PROMPT.md and bad names are problems."""
     both = make_kata("python/both", kata_id="k1") / "steps" / "01-start"
     (both / "prompts" / "01-a").mkdir(parents=True)
     (both / "prompts" / "01-a" / "PROMPT.md").write_text("")
-    empty = make_kata("python/empty", kata_id="k2") / "steps" / "01-start"
-    (empty / "PROMPT.md").unlink()
-    (empty / "prompts").mkdir()
     missing = make_kata("python/missing", kata_id="k3") / "steps" / "01-start"
     make_prompts(missing, "a", "b")
     (missing / "prompts" / "02-b" / "PROMPT.md").unlink()
@@ -270,6 +278,5 @@ def test_prompt_problems(
     assert sorted(_problems(instance)) == [
         "python/bad/steps/01-start/prompts/Pool: prompt folders are NN-<slug>; " + NAME_RULE,
         "python/both/steps/01-start: holds both PROMPT.md and prompts/; keep one",
-        "python/empty/steps/01-start/prompts: no prompts",
         "python/missing/steps/01-start/prompts/02-b: no PROMPT.md",
     ]
