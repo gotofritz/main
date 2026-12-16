@@ -10,8 +10,9 @@ from miyagi.instance import (
     Problem,
     Step,
     load_katas,
-    parse_address,
+    new_address,
     renumber_steps,
+    slugify,
     validate_name,
     write_kata_toml,
 )
@@ -38,7 +39,7 @@ def new_kata(
     test_command: str = "",
 ) -> Kata:
     """Write `kata.toml` with a new id and a first step `01-start`."""
-    skillset, name = parse_address(address)
+    skillset, name = new_address(address)
     path = ctx.instance.katas_dir / skillset / name
     if path.exists():
         raise MiyagiError(f"{skillset}/{name} exists")
@@ -53,7 +54,7 @@ def new_kata(
         test_command=test_command,
     )
     (step / "PROMPT.md").write_text(f"# {title or name}\n\n{description}\n")
-    return ctx.kata(address)
+    return ctx.kata(f"{skillset}/{name}")
 
 
 def _check_position(kata: Kata, position: int, *, most: int) -> None:
@@ -63,7 +64,7 @@ def _check_position(kata: Kata, position: int, *, most: int) -> None:
 
 def add_step(ctx: Ctx, address: str, slug: str, *, position: int | None = None) -> Step:
     """Add a step at the end or at `position`, renumbering the others."""
-    validate_name(slug)
+    slug = slugify(slug)
     kata = ctx.kata(address)
     position = position or len(kata.steps) + 1
     _check_position(kata, position, most=len(kata.steps) + 1)
@@ -105,7 +106,7 @@ def check(ctx: Ctx) -> list[Problem]:
 def move_kata(ctx: Ctx, source: str, target: str) -> Kata:
     """Move a kata's definition and workspace; its history follows its id."""
     kata = ctx.kata(source)
-    skillset, name = parse_address(target)
+    skillset, name = new_address(target)
     destination = ctx.instance.katas_dir / skillset / name
     if destination.exists():
         raise MiyagiError(f"{skillset}/{name} exists")
@@ -115,7 +116,7 @@ def move_kata(ctx: Ctx, source: str, target: str) -> Kata:
     if work.exists():
         (ctx.instance.work_dir / skillset).mkdir(parents=True, exist_ok=True)
         work.rename(ctx.instance.work_dir / skillset / name)
-    return ctx.kata(target)
+    return ctx.kata(f"{skillset}/{name}")
 
 
 def remove_kata(ctx: Ctx, address: str) -> None:

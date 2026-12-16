@@ -66,7 +66,8 @@ the prompts come one after another, each building on your work so far.
 Or keep one big step and stop when your timebox runs out: `park` keeps your
 place.
 
-Names are lower-case kebab-case. Do not change a kata's `id`: its history
+Names are lower-case kebab-case; when you create something, miyagi makes
+one from whatever you type (`Fizz Buzz` becomes `fizz-buzz`). Do not change a kata's `id`: its history
 is keyed by it.
 
 ### Writing prompts with an LLM

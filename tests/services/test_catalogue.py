@@ -49,10 +49,17 @@ def test_new_refuses_a_taken_address(ctx: Ctx) -> None:
     assert toml.read_text() == before
 
 
-def test_new_refuses_an_invalid_name(ctx: Ctx) -> None:
-    """New refuses an invalid name."""
+def test_new_slugifies_the_names(ctx: Ctx) -> None:
+    """New turns loose names into kebab-case ones."""
+    kata = catalogue.new_kata(ctx, "Real Python/Fizz Buzz")
+
+    assert kata.address == "real-python/fizz-buzz"
+
+
+def test_new_refuses_a_name_with_nothing_to_keep(ctx: Ctx) -> None:
+    """New refuses a name that has no letter or digit."""
     with pytest.raises(MiyagiError, match="kebab-case"):
-        catalogue.new_kata(ctx, "python/Fizz Buzz")
+        catalogue.new_kata(ctx, "python/!!!")
     assert not (ctx.instance.katas_dir / "python").exists()
 
 
@@ -73,9 +80,18 @@ def test_add_a_step_refuses_a_bad_slug_or_position(ctx: Ctx) -> None:
     catalogue.new_kata(ctx, "python/fizzbuzz")
 
     with pytest.raises(MiyagiError, match="kebab-case"):
-        catalogue.add_step(ctx, "python/fizzbuzz", "Bad Slug")
+        catalogue.add_step(ctx, "python/fizzbuzz", "!!!")
     with pytest.raises(MiyagiError, match="position"):
         catalogue.add_step(ctx, "python/fizzbuzz", "late", position=3)
+
+
+def test_add_a_step_slugifies_its_name(ctx: Ctx) -> None:
+    """Add a step turns a loose name into a kebab-case one."""
+    catalogue.new_kata(ctx, "python/fizzbuzz")
+
+    step = catalogue.add_step(ctx, "python/fizzbuzz", "Evaluate It")
+
+    assert step.path.name == "02-evaluate-it"
 
 
 def test_move_a_step(ctx: Ctx, make_kata: MakeKata) -> None:
@@ -129,6 +145,15 @@ def test_move_keeps_history(ctx: Ctx, make_kata: MakeKata) -> None:
     assert (ctx.instance.work_dir / "rust/fizzbuzz").is_dir()
     assert not (ctx.instance.katas_dir / "python/fizzbuzz").exists()
     assert catalogue.kata_view(ctx, "rust/fizzbuzz").summary.runs == 1
+
+
+def test_move_slugifies_the_target(ctx: Ctx, make_kata: MakeKata) -> None:
+    """Move turns a loose target into kebab-case names."""
+    make_kata("python/fizzbuzz", kata_id="k1")
+
+    kata = catalogue.move_kata(ctx, "python/fizzbuzz", "Rust/Fizz Buzz")
+
+    assert kata.address == "rust/fizz-buzz"
 
 
 def test_move_by_hand_keeps_history(ctx: Ctx, make_kata: MakeKata) -> None:

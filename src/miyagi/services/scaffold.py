@@ -18,7 +18,7 @@ from miyagi.instance import (
     Prompt,
     Step,
     renumber_steps,
-    validate_name,
+    slugify,
 )
 from miyagi.llm.provider import Message, Provider, UnusableAnswerError
 from miyagi.services import Ctx
@@ -105,7 +105,7 @@ def add_prompt(
     ctx: Ctx, address: str, step_index: int, slug: str, *, position: int | None = None
 ) -> Prompt:
     """Add a prompt with its own placeholders, at the end of the step or at `position`."""
-    validate_name(slug)
+    slug = slugify(slug)
     kata = ctx.kata(address)
     if not 1 <= step_index <= len(kata.steps):
         raise MiyagiError(f"{kata.address} has no step {step_index}")

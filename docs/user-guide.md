@@ -91,7 +91,10 @@ miyagi new python/fizzbuzz --title "Fizz Buzz" --language python \
 
 This makes `katas/python/fizzbuzz/` with a `kata.toml` and a first step,
 `steps/01-start/PROMPT.md`. Names are lower-case kebab-case (`two-sum`,
-`async-io`). The test command is what you run in the workspace to check your
+`async-io`). When you create or move something you can type any name, and
+miyagi makes one: `Real Python/Fizz Buzz` becomes `real-python/fizz-buzz`, and
+`miyagi prompt add ... Non-concurrent` makes the prompt `non-concurrent`.
+Folders you make by hand must already follow the rule. The test command is what you run in the workspace to check your
 work, for example `pytest` or `cargo test`.
 
 ### What a kata looks like

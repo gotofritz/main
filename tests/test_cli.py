@@ -115,7 +115,7 @@ def test_catalogue_commands(run: Run, instance: Instance) -> None:
     )
     assert created.code == 0
     assert "python/fizzbuzz" in created.out
-    assert run("new", "python/Fizz Buzz").code == 1
+    assert run("new", "python/!!!").code == 1
     assert run("step", "add", "python/fizzbuzz", "evaluate").code == 0
     assert run("step", "add", "python/fizzbuzz", "parse", "--at", "1").code == 0
     assert run("step", "mv", "python/fizzbuzz", "3", "2").code == 0

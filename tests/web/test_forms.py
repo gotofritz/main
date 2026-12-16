@@ -31,7 +31,7 @@ def test_create_a_kata(client: TestClient, instance: Instance) -> None:
     assert response.status_code == 200
     assert "Fizz Buzz" in response.text
     assert (instance.katas_dir / "python/fizzbuzz/kata.toml").is_file()
-    refused = client.post("/new", data={"kata": "python/Bad Name"})
+    refused = client.post("/new", data={"kata": "python/!!!"})
     assert refused.status_code == 400
     assert "kebab-case" in refused.text
 

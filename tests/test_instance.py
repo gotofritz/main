@@ -15,6 +15,7 @@ from miyagi.instance import (
     load_katas,
     parse_address,
     renumber_steps,
+    slugify,
     validate_name,
     write_kata_toml,
 )
@@ -87,6 +88,29 @@ def test_invalid_names_explain_the_rule(name: str) -> None:
     """Invalid names explain the rule."""
     with pytest.raises(MiyagiError, match="kebab-case"):
         validate_name(name)
+
+
+@pytest.mark.parametrize(
+    ("text", "slug"),
+    [
+        ("fizz-buzz", "fizz-buzz"),
+        ("Non-concurrent", "non-concurrent"),
+        ("Fizz Buzz", "fizz-buzz"),
+        ("  thread_local!! ", "thread-local"),
+        ("Café --  Crème", "cafe-creme"),
+        ("2D arrays", "2d-arrays"),
+    ],
+)
+def test_slugify_makes_a_valid_name(text: str, slug: str) -> None:
+    """Slugify turns loose text into a kebab-case name."""
+    assert slugify(text) == slug
+
+
+@pytest.mark.parametrize("text", ["", "  ", "!!!", "日本"])
+def test_slugify_refuses_text_with_nothing_to_keep(text: str) -> None:
+    """Text without a letter or digit to keep gives no name."""
+    with pytest.raises(MiyagiError, match="kebab-case"):
+        slugify(text)
 
 
 def test_parse_address() -> None:

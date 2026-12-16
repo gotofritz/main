@@ -47,6 +47,14 @@ def test_add_a_prompt_with_its_own_placeholders(ctx: Ctx, concurrency: Path) -> 
     assert placeholder_code("python") == "# write your solution here\n"
 
 
+def test_add_slugifies_the_name(ctx: Ctx, concurrency: Path) -> None:
+    """A loose name becomes a kebab-case slug."""
+    prompt = add_prompt(ctx, "python/concurrency", 1, "Non-concurrent")
+
+    assert prompt.path.name == "02-non-concurrent"
+    assert (prompt.path / "non_concurrent.py").is_file()
+
+
 def test_add_at_a_position_renumbers_the_others(ctx: Ctx, concurrency: Path) -> None:
     """--at 1 puts it first."""
     add_prompt(ctx, "python/concurrency", 1, "setup", position=1)
@@ -92,8 +100,8 @@ def test_a_step_with_a_single_prompt_md_becomes_a_step_of_prompts(
 
 def test_add_refuses_a_bad_slug_step_or_position(ctx: Ctx, concurrency: Path) -> None:
     """Names follow the catalogue's rules; steps and positions must exist."""
-    with pytest.raises(MiyagiError, match="invalid name"):
-        add_prompt(ctx, "python/concurrency", 1, "Thread Local")
+    with pytest.raises(MiyagiError, match="kebab-case"):
+        add_prompt(ctx, "python/concurrency", 1, "!!!")
     with pytest.raises(MiyagiError, match="no step 2"):
         add_prompt(ctx, "python/concurrency", 2, "x")
     with pytest.raises(MiyagiError, match="position"):

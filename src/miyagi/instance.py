@@ -14,6 +14,7 @@
 import json
 import re
 import tomllib
+import unicodedata
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -182,6 +183,23 @@ def validate_name(name: str) -> None:
     """Refuse a skillset, kata or step name that is not kebab-case."""
     if not NAME_RE.fullmatch(name):
         raise MiyagiError(f"invalid name {name!r}: {NAME_RULE}")
+
+
+def slugify(text: str) -> str:
+    """A kebab-case name from loose text: `Non-concurrent` gives `non-concurrent`."""
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
+    if not slug:
+        raise MiyagiError(f"cannot make a name from {text!r}: {NAME_RULE}")
+    return slug
+
+
+def new_address(address: str) -> tuple[str, str]:
+    """`<skillset>/<kata>` for something new, each part slugified."""
+    parts = address.strip("/").split("/")
+    if len(parts) != 2:
+        raise MiyagiError(f"invalid address {address!r}: use <skillset>/<kata>")
+    return slugify(parts[0]), slugify(parts[1])
 
 
 def parse_address(address: str) -> tuple[str, str]:
