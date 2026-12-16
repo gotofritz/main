@@ -476,10 +476,15 @@ def test_prompt_add_and_complete(
     seen: list[str] = []
     completed = run("prompt", "complete", "2", transport=completions(answer, seen))
     assert completed.code == 0, completed.err
-    assert "PROMPT.md, test.sh, workers.sh" in completed.out
+    assert "Wrote .reference/BRIEF.md, workers.sh, test.sh, PROMPT.md" in completed.out
     assert "tests pass with the reference and fail with the stubs" in completed.out
     assert "print done" in seen[0]
     assert "-> openai-compatible" not in completed.err
+
+    only = run("prompt", "complete", "2", "--brief", "--prompt", transport=completions(answer))
+    assert only.code == 0, only.err
+    assert "Wrote .reference/BRIEF.md, PROMPT.md" in only.out
+    assert "not checked" in only.out
 
     verbose = run("prompt", "complete", "2", "--verbose", transport=completions(answer))
     assert verbose.code == 0, verbose.err

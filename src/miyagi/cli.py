@@ -175,6 +175,13 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--verbose", action="store_true", help="print each request and the raw reply to stderr"
     )
+    for flag, part in (
+        ("--brief", "the brief, saved as .reference/BRIEF.md"),
+        ("--stubs", "the stubs the practiser starts from"),
+        ("--tests", "the tests"),
+        ("--prompt", "the finished PROMPT.md"),
+    ):
+        s.add_argument(flag, action="store_true", help=f"only {part} (combine freely; none: all)")
     p = command("verify", "run each prompt's tests against its reference, in a scratch folder")
     p.add_argument("kata")
     p.add_argument("--timeout", type=float, default=120, help="seconds per prompt, default 120")
@@ -511,6 +518,8 @@ def _prompt(ctx: Ctx, args: argparse.Namespace) -> int:
         transport=args.transport,
         log=(lambda line: print(line, file=sys.stderr, flush=True)) if args.verbose else None,
     )
+    flags = {"brief": args.brief, "implementation": args.stubs, "tests": args.tests}
+    parts = {part for part, on in {**flags, "prompt": args.prompt}.items() if on} or None
     print(f"Asking {provider.label}; this can take a minute.", file=sys.stderr)
     done = complete_prompt(
         ctx,
@@ -519,8 +528,12 @@ def _prompt(ctx: Ctx, args: argparse.Namespace) -> int:
         _number(last, "prompt"),
         provider=provider,
         timeout_s=args.timeout,
+        parts=parts,
     )
     print(f"Wrote {', '.join(done.written)} in {done.prompt.path}")
+    if done.passed is None:
+        print("Tests not checked: this run wrote no tests or stubs.")
+        return 0
     if not done.passed:
         print("The tests fail with the reference solution:")
         print("".join(f"    {line}\n" for line in done.output.rstrip().splitlines()), end="")

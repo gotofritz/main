@@ -72,7 +72,7 @@ When the kata's language is Python and every reference file is Python that parse
 - **THEN** the stubs request is made as for any other language
 
 ### Requirement: Four small requests
-Completion SHALL make four requests in order, each asking for one part, so that each answer is short enough for a slow local model: a **brief** condensed from the full context, then the **implementation stubs**, then the **tests**, then the finished **PROMPT.md**. Each of the last three SHALL hold the brief and only what it needs. Nothing SHALL be written until all four answers are usable.
+Completion SHALL make four requests in order, each asking for one part, so that each answer is short enough for a slow local model: a **brief** condensed from the full context, then the **implementation stubs**, then the **tests**, then the finished **PROMPT.md**. Each of the last three SHALL hold the brief and only what it needs. Each part SHALL be saved as soon as its answer is usable (the brief as `.reference/BRIEF.md`), so a failure later keeps the parts before it.
 
 #### Scenario: Order
 - **WHEN** the user completes a prompt
@@ -80,7 +80,18 @@ Completion SHALL make four requests in order, each asking for one part, so that 
 
 #### Scenario: A part that cannot be used
 - **WHEN** the tests answer cannot be used
-- **THEN** the system names the tests answer, writes nothing, and exits non-zero
+- **THEN** the system names the tests answer, keeps the brief and stubs already saved, writes no tests or `PROMPT.md`, and exits non-zero
+
+### Requirement: Complete only some parts
+`--brief`, `--stubs`, `--tests` and `--prompt` SHALL limit a run to those parts, in any combination; with none, all four run. A part not asked for SHALL be read from what an earlier run saved; when a part needs one that is not saved, the system SHALL say which flag to run first and ask nothing. Tests SHALL be checked only when the run wrote tests or stubs.
+
+#### Scenario: Only the tests
+- **WHEN** the brief and stubs are saved and the user runs `miyagi prompt complete 2 --tests`
+- **THEN** only the tests are asked for, from the saved brief and stubs, and then checked
+
+#### Scenario: Missing earlier part
+- **WHEN** no brief is saved and the user runs `miyagi prompt complete 2 --prompt`
+- **THEN** the system says to run with `--brief` first and calls no provider
 
 ### Requirement: Verbose completion
 `miyagi prompt complete --verbose` SHALL print to stderr, for each request, which part it asks for and how big it is, then the provider's reply exactly as received, with its status and how long it took.

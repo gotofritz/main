@@ -7,7 +7,7 @@ import pytest
 
 from miyagi import MiyagiError
 from miyagi.llm.fake import FakeProvider
-from miyagi.llm.provider import UnusableAnswerError
+from miyagi.llm.provider import ProviderError, UnusableAnswerError
 from miyagi.services import Ctx, catalogue
 from miyagi.services.scaffold import (
     add_prompt,
@@ -160,7 +160,8 @@ def test_complete_writes_tests_prompt_and_stub_and_keeps_the_notes(ctx: Ctx, she
     assert (shell / "test.sh").read_text() == "sh pool.sh | grep -qx done\n"
     assert (shell / "pool.sh").read_text() == "# print done\n"
     assert (shell / ".reference/NOTES.md").read_text() == NOTES
-    assert done.written == ["PROMPT.md", "test.sh", "pool.sh"]
+    assert done.written == [".reference/BRIEF.md", "pool.sh", "test.sh", "PROMPT.md"]
+    assert (shell / ".reference/BRIEF.md").read_text() == BRIEF["brief"]
     assert (done.passed, done.vacuous) == (True, False)
     brief, stub, tests, prompt = (call.messages[0]["content"] for call in fake.calls)
     assert [call.schema["required"] for call in fake.calls] == [
@@ -271,7 +272,7 @@ def test_failing_tests_are_kept_and_reported(ctx: Ctx, shell: Path) -> None:
 def test_unusable_answers_change_nothing(
     ctx: Ctx, shell: Path, before: list[dict[str, object]], bad: dict[str, object], problem: str
 ) -> None:
-    """A bad path or shape is a one-line error at once, and nothing is written."""
+    """A bad path or shape is a one-line error at once; that part and later ones are not written."""
     fake = FakeProvider([*before, bad])
 
     with pytest.raises(MiyagiError, match=problem):
@@ -279,9 +280,7 @@ def test_unusable_answers_change_nothing(
 
     assert len(fake.calls) == len(before) + 1
     assert (shell / "PROMPT.md").read_text() == NOTES
-    assert not (shell / ".reference/NOTES.md").exists()
-    assert not (shell / "test.sh").exists()
-    assert not (shell / "pool.sh").exists()
+    assert (shell / ".reference/BRIEF.md").exists() == bool(before)
 
 
 def test_an_answer_that_is_not_json_is_not_retried(ctx: Ctx, shell: Path) -> None:
@@ -311,3 +310,58 @@ def test_earlier_prompts_reach_the_brief_only(ctx: Ctx, concurrency: Path) -> No
     assert "LOCAL = 1" in tests
     for part in ("# pool", "test_1.py", "# after pool"):
         assert part not in tests
+
+
+def test_each_part_is_saved_as_it_arrives(ctx: Ctx, shell: Path) -> None:
+    """A request that fails keeps the parts before it, so a later run can pick up."""
+    fake = FakeProvider([BRIEF, STUB, ProviderError("timed out after 600 s")])
+
+    with pytest.raises(ProviderError):
+        complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
+
+    assert (shell / ".reference/BRIEF.md").read_text() == BRIEF["brief"]
+    assert (shell / "pool.sh").read_text() == "# print done\n"
+    assert (shell / ".reference/NOTES.md").read_text() == NOTES
+    assert not (shell / "test.sh").exists()
+
+
+def test_only_the_parts_asked_for(ctx: Ctx, shell: Path) -> None:
+    """--tests alone asks for the tests, reading the brief and stubs already on disk."""
+    complete_prompt(
+        ctx,
+        "sh/pool",
+        1,
+        1,
+        provider=FakeProvider([BRIEF, STUB, BROKEN]),
+        timeout_s=30,
+        parts={"brief", "implementation", "tests"},
+    )
+    assert (shell / "PROMPT.md").read_text() == NOTES  # not asked for
+    fake = FakeProvider([TESTS])
+
+    done = complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30, parts={"tests"})
+
+    [call] = fake.calls
+    assert call.schema["required"] == ["tests"]
+    assert str(BRIEF["brief"]) in call.messages[0]["content"]
+    assert "# print done" in call.messages[0]["content"]
+    assert done.written == ["test.sh"]
+    assert done.passed
+
+
+def test_a_part_needs_the_parts_before_it(ctx: Ctx, shell: Path) -> None:
+    """--prompt without a brief on disk says what to run first; nothing is asked."""
+    fake = FakeProvider([])
+
+    with pytest.raises(MiyagiError, match="no brief yet: run with --brief first"):
+        complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30, parts={"prompt"})
+
+
+def test_the_brief_alone_runs_no_tests(ctx: Ctx, shell: Path) -> None:
+    """Without tests or stubs in the run, nothing is checked."""
+    done = complete_prompt(
+        ctx, "sh/pool", 1, 1, provider=FakeProvider([BRIEF]), timeout_s=30, parts={"brief"}
+    )
+
+    assert done.written == [".reference/BRIEF.md"]
+    assert done.passed is None

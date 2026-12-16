@@ -45,6 +45,8 @@ LANGUAGES = {
 }
 PLAIN = (".txt", "#")
 NOTES = "NOTES.md"
+BRIEF = "BRIEF.md"
+PARTS = ("brief", "implementation", "tests", "prompt")  # in the order they are asked for
 PEP_723 = "# /// script\n# dependencies = []\n# ///\n\n"
 PROMPT_VERSION = "v1"
 PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
@@ -83,8 +85,8 @@ class Completed:
 
     prompt: Prompt
     written: list[str]
-    passed: bool
-    """The tests pass with the reference."""
+    passed: bool | None
+    """The tests pass with the reference; None when this run did not check them."""
     vacuous: bool
     """The tests pass with the stubs too, so they do not need the solution."""
     output: str
@@ -171,49 +173,69 @@ def complete_prompt(
     *,
     provider: Provider,
     timeout_s: float,
+    parts: set[str] | None = None,
 ) -> Completed:
-    """Ask for a brief, stubs, tests and a finished PROMPT.md; write them and check them."""
+    """Ask for the brief, stubs, tests and PROMPT.md (or only `parts`), saving each as it comes.
+
+    A part not asked for is read from what an earlier run saved. Tests are checked
+    when this run wrote tests or stubs.
+    """
+    parts = set(PARTS) if parts is None else parts
     kata = ctx.kata(address)
     step, prompt = _locate(kata, step_index, prompt_index)
     kept = prompt.path / REFERENCE / NOTES
     notes = kept.read_text() if kept.exists() else prompt.text
-    references = [(name, text) for name, text in prompt.reference_files() if name != NOTES]
+    references = [
+        (name, text) for name, text in prompt.reference_files() if name not in (NOTES, BRIEF)
+    ]
     if notes == placeholder_prompt(prompt.slug):
         raise MiyagiError(f"{prompt.path / 'PROMPT.md'}: PROMPT.md is still the placeholder")
     if all(text == placeholder_reference(kata.language) for _, text in references):
         raise MiyagiError(f"{prompt.path / REFERENCE}: the reference is still the placeholder")
-    names = {name for name, _ in references}
-    solution = "".join(f"Reference solution `{n}`:\n\n{_fence(t)}\n" for n, t in references)
-    brief = str(
-        _ask(provider, "brief", [_user(_context(kata, step, prompt, notes, references))], names)[
-            "brief"
-        ]
-    )
-    head = f"## Brief\n\n{brief}\n\n"
-    stubs = _python_stubs(kata, references) or _ask(
-        provider, "implementation", [_user(head + solution)], names
-    )
-    stub_text = _named(stubs["implementation"], "Stub")
-    tests_request = [
-        _user(
-            f"{head}Test command, run in the prompt folder: `{kata.test_command}`\n\n{solution}{stub_text}"
-        )
-    ]
-    tests = _ask(provider, "tests", tests_request, names)
-    finished = _ask(
-        provider,
-        "prompt",
-        [
-            _user(
-                f"{head}The author's notes:\n\n{_fence(notes)}\n{stub_text}{_named(tests['tests'], 'Test')}"
-            )
-        ],
-        names,
-    )
     if not kept.exists():
         kept.write_text(notes)
-    written = _write(prompt.path, {**finished, **tests, **stubs})
+    names = {name for name, _ in references}
+    solution = "".join(f"Reference solution `{n}`:\n\n{_fence(t)}\n" for n, t in references)
+    written: list[str] = []
+
+    brief_file = prompt.path / REFERENCE / BRIEF
+    if "brief" in parts:
+        context = _context(kata, step, prompt, notes, references)
+        brief_file.write_text(str(_ask(provider, "brief", [_user(context)], names)["brief"]))
+        written.append(f"{REFERENCE}/{BRIEF}")
+    elif not brief_file.exists():
+        raise MiyagiError("no brief yet: run with --brief first")
+    head = f"## Brief\n\n{brief_file.read_text()}\n\n"
+
+    if "implementation" in parts:
+        stubs = _python_stubs(kata, references) or _ask(
+            provider, "implementation", [_user(head + solution)], names
+        )
+        written += _write(prompt.path, stubs)
+    elif {"tests", "prompt"} & parts and not all((prompt.path / n).exists() for n in names):
+        raise MiyagiError("no stubs yet: run with --stubs first")
+    stub_text = _saved(prompt.path, sorted(n for n in names if (prompt.path / n).exists()), "Stub")
+
+    if "tests" in parts:
+        command = f"Test command, run in the prompt folder: `{kata.test_command}`\n\n"
+        tests = _ask(provider, "tests", [_user(head + command + solution + stub_text)], names)
+        written += _write(prompt.path, tests)
+    test_names = [
+        n
+        for n in _reload(ctx, address, step_index, prompt_index).files()
+        if n != "PROMPT.md" and n not in names
+    ]
+    if "prompt" in parts:
+        if not test_names:
+            raise MiyagiError("no tests yet: run with --tests first")
+        request = f"{head}The author's notes:\n\n{_fence(notes)}\n{stub_text}" + _saved(
+            prompt.path, test_names, "Test"
+        )
+        written += _write(prompt.path, _ask(provider, "prompt", [_user(request)], names))
+
     current = _reload(ctx, address, step_index, prompt_index)
+    if not {"implementation", "tests"} & parts or not test_names:
+        return Completed(prompt=current, written=written, passed=None, vacuous=False, output="")
     result = run_prompt(kata, step, current, timeout_s=timeout_s)
     with_stubs = run_prompt(kata, step, current, timeout_s=timeout_s, with_reference=False)
     return Completed(
@@ -222,6 +244,14 @@ def complete_prompt(
         passed=result.passed,
         vacuous=result.passed and with_stubs.passed,
         output=result.output,
+    )
+
+
+def _saved(folder: Path, names: list[str], label: str) -> str:
+    """Files already in the prompt folder as `label` blocks, for the next request."""
+    return "".join(
+        f"{label} `{name}`:\n\n{_fence((folder / name).read_text(errors='replace'))}\n"
+        for name in names
     )
 
 
@@ -250,10 +280,7 @@ def _ask(
     if not problems:
         return {key: answer[key]}  # anything else the model added is dropped
     more = f" (and {len(problems) - 1} more)" if len(problems) > 1 else ""
-    raise MiyagiError(
-        f"the {provider.label} {key} answer could not be used: {problems[0]}{more}; "
-        "nothing was written"
-    )
+    raise MiyagiError(f"the {provider.label} {key} answer could not be used: {problems[0]}{more}")
 
 
 def _locate(kata: Kata, step_index: int, prompt_index: int) -> tuple[Step, Prompt]:
@@ -306,12 +333,6 @@ def _context(
     return "\n".join(parts)
 
 
-def _named(files: object, label: str) -> str:
-    """Answered files as `label` blocks, for the next request."""
-    assert isinstance(files, list)  # checked by _problems
-    return "".join(f"{label} `{f['path']}`:\n\n{_fence(f['contents'])}\n" for f in files)
-
-
 def _files(folder: Path, names: list[str]) -> str:
     return "".join(
         f"`{name}`:\n\n{_fence((folder / name).read_text(errors='replace'))}\n" for name in names
@@ -353,7 +374,7 @@ def _problems(answer: object, key: str, references: set[str]) -> list[str]:
 
 
 def _write(folder: Path, answer: dict[str, object]) -> list[str]:
-    """Write whichever of PROMPT.md, tests and stubs `answer` holds; the names, in that order."""
+    """Write whichever of PROMPT.md, tests and stubs `answer` holds; the names written."""
     written = []
     if "prompt" in answer:
         (folder / "PROMPT.md").write_text(str(answer["prompt"]))

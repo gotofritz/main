@@ -238,8 +238,11 @@ answer each within its timeout:
 4. the **finished `PROMPT.md`**, from the brief, your notes, the stubs and the
    tests. It never sees your solution.
 
-Nothing is written until all four answers are usable. It writes, in the
-prompt folder:
+Each part is saved as soon as it arrives, the brief as `.reference/BRIEF.md`
+(edit it by hand if you like), so if a later question fails or times out you
+keep what came before. To ask again for only some parts, pass `--brief`,
+`--stubs`, `--tests` or `--prompt`, in any combination: the others are read
+from what is saved. With none, all four run. It writes, in the prompt folder:
 
 - **tests** that check what your notes ask for;
 - a **finished `PROMPT.md`** written from your notes;
@@ -442,7 +445,7 @@ options.
 | `mv <kata> <new>` | move or rename a kata |
 | `rm <kata>` | delete a kata, keeping its history |
 | `prompt add` | add a prompt with placeholders |
-| `prompt complete` | write tests, `PROMPT.md` and a stub with an LLM (`--verbose` shows the raw answers) |
+| `prompt complete` | write the brief, stubs, tests and `PROMPT.md` with an LLM; `--brief`, `--stubs`, `--tests`, `--prompt` for only some; `--verbose` shows the raw answers |
 | `verify <kata>` | run every prompt's tests against its reference |
 | `llm check` | try each configured LLM |
 | `start <kata>` | start or continue a kata |
