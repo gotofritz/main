@@ -190,7 +190,17 @@ thread_local.py              the file the practiser starts from
 ```
 
 The files are named after the prompt (`.txt` for a language miyagi does not
-know). Each prompt has its own files; if one builds on an earlier prompt's
+know). In Python, the reference starts with inline script metadata:
+
+```python
+# /// script
+# dependencies = []
+# ///
+```
+
+so `uv run .reference/thread_local.py` runs it without a `pyproject.toml`. Add
+what it imports to `dependencies`, or with `uv add --script
+.reference/thread_local.py <package>`. Each prompt has its own files; if one builds on an earlier prompt's
 code, copy that code into its reference yourself. `--at <n>` puts the prompt
 at a position. A step that still holds a single `PROMPT.md` becomes a step of
 prompts: its files move into `prompts/01-<step>/`.

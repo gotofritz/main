@@ -41,6 +41,7 @@ LANGUAGES = {
 }
 PLAIN = (".txt", "#")
 NOTES = "NOTES.md"
+PEP_723 = "# /// script\n# dependencies = []\n# ///\n\n"
 PROMPT_VERSION = "complete-v1"
 SYSTEM = Path(__file__).parent.parent / "prompts" / f"{PROMPT_VERSION}.md"
 ATTEMPTS = 2
@@ -90,9 +91,16 @@ def placeholder_prompt(slug: str) -> str:
 
 
 def placeholder_code(language: str) -> str:
-    """The implementation and reference file that `add` writes."""
+    """The implementation file that `add` writes."""
     _, marker = LANGUAGES.get(language.lower(), PLAIN)
     return f"{marker} write your solution here\n"
+
+
+def placeholder_reference(language: str) -> str:
+    """The reference file that `add` writes; in Python, runnable with `uv run`."""
+    if language.lower() == "python":
+        return PEP_723 + placeholder_code(language)
+    return placeholder_code(language)
 
 
 def code_file(slug: str, language: str) -> str:
@@ -125,7 +133,7 @@ def add_prompt(
     (created / "PROMPT.md").write_text(placeholder_prompt(slug))
     name = code_file(slug, kata.language)
     (created / name).write_text(placeholder_code(kata.language))
-    (created / REFERENCE / name).write_text(placeholder_code(kata.language))
+    (created / REFERENCE / name).write_text(placeholder_reference(kata.language))
     existing.insert(position - 1, created)
     renumber_steps(prompts_dir, existing)
     return ctx.kata(address).steps[step_index - 1].prompts[position - 1]
@@ -171,7 +179,7 @@ def complete_prompt(
     references = [(name, text) for name, text in prompt.reference_files() if name != NOTES]
     if notes == placeholder_prompt(prompt.slug):
         raise MiyagiError(f"{prompt.path / 'PROMPT.md'}: PROMPT.md is still the placeholder")
-    if all(text == placeholder_code(kata.language) for _, text in references):
+    if all(text == placeholder_reference(kata.language) for _, text in references):
         raise MiyagiError(f"{prompt.path / REFERENCE}: the reference is still the placeholder")
     messages: list[Message] = [
         {"role": "user", "content": _request(kata, step, prompt, notes, references)}

@@ -15,6 +15,7 @@ from miyagi.services.scaffold import (
     find_step,
     placeholder_code,
     placeholder_prompt,
+    placeholder_reference,
 )
 
 MakeKata = Callable[..., Path]
@@ -42,9 +43,17 @@ def test_add_a_prompt_with_its_own_placeholders(ctx: Ctx, concurrency: Path) -> 
     assert _names(folder) == [".reference/thread_local.py", "PROMPT.md", "thread_local.py"]
     assert (folder / "PROMPT.md").read_text() == placeholder_prompt("thread-local")
     assert (folder / "thread_local.py").read_text() == placeholder_code("python")
-    assert (folder / ".reference/thread_local.py").read_text() == placeholder_code("python")
+    assert (folder / ".reference/thread_local.py").read_text() == placeholder_reference("python")
     assert placeholder_prompt("thread-local").startswith("# Thread local\n")
     assert placeholder_code("python") == "# write your solution here\n"
+
+
+def test_a_python_reference_runs_with_uv() -> None:
+    """A Python reference starts with inline script metadata, for `uv run`."""
+    assert placeholder_reference("python") == (
+        "# /// script\n# dependencies = []\n# ///\n\n# write your solution here\n"
+    )
+    assert placeholder_reference("rust") == placeholder_code("rust")
 
 
 def test_add_to_a_step_without_prompts(ctx: Ctx) -> None:

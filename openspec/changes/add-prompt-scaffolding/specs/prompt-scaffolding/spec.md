@@ -35,6 +35,13 @@ Every new prompt SHALL get its own placeholders: a `PROMPT.md` with a heading an
 - **WHEN** the kata's language is `cobol` and the slug is `pool`
 - **THEN** the placeholders are `pool.txt` and `.reference/pool.txt`
 
+### Requirement: Python references run with uv
+A new Python reference file SHALL start with inline script metadata (PEP 723) listing no dependencies, so the author can run it with `uv run` without a `pyproject.toml`.
+
+#### Scenario: Run the reference
+- **WHEN** the user adds prompt `thread-local` to a Python kata
+- **THEN** `.reference/thread_local.py` starts with a `# /// script` block holding `dependencies = []`
+
 ### Requirement: Complete a prompt
 `miyagi prompt complete <kata> <step> <prompt>` (or `<prompt>` alone inside a step folder) SHALL ask the `complete` provider for test files, a finished `PROMPT.md` and an implementation file derived from each reference file, and SHALL save the rough notes as `.reference/NOTES.md` (once; a later run reads its notes from there), write the returned files into the prompt folder, overwriting files of the same name, and report what it wrote. It SHALL never write outside the prompt folder.
 
