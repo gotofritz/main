@@ -6,6 +6,8 @@
 
 A personal organiser of programming katas
 
+**New here? Read the [user guide](docs/user-guide.md).**
+
 ---
 
 ## Why
