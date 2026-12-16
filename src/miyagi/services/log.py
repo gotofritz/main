@@ -275,5 +275,5 @@ def stats(ctx: Ctx, skillset: str | None = None) -> Stats:
     return Stats(
         rows=rows,
         total=summarise(selected),
-        never=[k.address for k in katas if k.id not in by_kata and not k.draft],
+        never=[k.address for k in katas if k.id not in by_kata],
     )

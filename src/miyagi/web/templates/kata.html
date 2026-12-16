@@ -6,14 +6,10 @@
 <p>{{ kata.description }}</p>
 <p>Language: {{ kata.language or "-" }} · Tests: <code>{{ kata.test_command or "-" }}</code></p>
 <p>{% if view.summary.runs %}{{ view.summary.runs }} runs, last {{ view.summary.last_outcome }}{% if view.summary.median_s %}, median {{ view.summary.median_s | duration }}{% endif %}{% else %}No runs yet{% endif %} · {% include "_schedule.html" %}</p>
-{% if kata.draft %}
-<p>A draft: review it, run <code>miyagi verify {{ kata.address }}</code>, then <code>miyagi accept {{ kata.address }}</code>.</p>
-{% else %}
 <form method="post" action="/start">
   <input type="hidden" name="kata" value="{{ kata.address }}">
   <input name="timebox" size="6" placeholder="25m"> <button>Start or continue</button>
 </form>
-{% endif %}
 
 <h2>Steps</h2>
 {% for step in kata.steps %}

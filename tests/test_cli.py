@@ -1,6 +1,5 @@
 """The command line: parse, call a service, print."""
 
-import io
 import json
 import os
 import subprocess
@@ -343,25 +342,9 @@ def test_local_time_in_history(run: Run, make_kata: MakeKata) -> None:
 
 
 LOCAL = "http://127.0.0.1:8080/v1"
-GENERATE_SETTINGS = (
-    f'[generate]\nkind = "openai-compatible"\nmodel = "local"\nbase_url = "{LOCAL}"\n'
+COMPLETE_SETTINGS = (
+    f'[complete]\nkind = "openai-compatible"\nmodel = "local"\nbase_url = "{LOCAL}"\n'
 )
-KATA_ANSWER: dict[str, object] = {
-    "title": "Closures",
-    "description": "Practise closures.",
-    "test_command": "sh test.sh",
-    "steps": [
-        {
-            "slug": slug,
-            "prompt": f"# {slug}\n",
-            "files": [
-                {"path": "test.sh", "role": "test", "contents": f"grep {word} counter.py\n"},
-                {"path": "counter.py", "role": "reference", "contents": f"{word} = 1\n"},
-            ],
-        }
-        for slug, word in (("counter", "count"), ("late-binding", "late"))
-    ],
-}
 
 
 def completions(answer: dict[str, object], seen: list[str] | None = None) -> httpx2.MockTransport:
@@ -378,194 +361,35 @@ def completions(answer: dict[str, object], seen: list[str] | None = None) -> htt
 
 @pytest.fixture
 def configured(instance: Instance) -> Instance:
-    """An instance whose `generate` job goes to a local server."""
-    (instance.root / ".miyagi" / "settings.toml").write_text(GENERATE_SETTINGS)
+    """An instance whose `complete` job goes to a local server."""
+    (instance.root / ".miyagi" / "settings.toml").write_text(COMPLETE_SETTINGS)
     return instance
 
 
-def test_generate_from_a_file_writes_a_draft(
-    run: Run, configured: Instance, tmp_path: Path
-) -> None:
-    """Generate reads the file, asks the provider, and writes a draft it can verify."""
-    notes = tmp_path / "notes.md"
-    notes.write_text("Closures remember their scope.")
-    seen: list[str] = []
-
-    result = run(
-        "generate",
-        "--from",
-        str(notes),
-        "--into",
-        "python/closures",
-        "--language",
-        "python",
-        "--steps",
-        "2",
-        transport=completions(KATA_ANSWER, seen),
-    )
-
-    assert result.code == 0, result.err
-    assert "Generated draft python/closures with 2 steps" in result.out
-    assert "miyagi accept python/closures" in result.out
-    assert "Closures remember their scope." in seen[0]
-    assert (configured.katas_dir / "python" / "closures" / "kata.toml").is_file()
-    assert run("check").code == 0
-
-
-def test_generate_from_stdin(
-    run: Run, configured: Instance, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`--from -` reads stdin."""
-    monkeypatch.setattr("sys.stdin", io.StringIO("piped notes"))
-    seen: list[str] = []
-
-    result = run(
-        "generate",
-        "--from",
-        "-",
-        "--into",
-        "python/closures",
-        "--language",
-        "python",
-        transport=completions(KATA_ANSWER, seen),
-    )
-
-    assert result.code == 0, result.err
-    assert "piped notes" in seen[0]
-
-
-def test_generate_without_a_provider_shows_how_to_set_one(run: Run, tmp_path: Path) -> None:
-    """No `generate` provider: say so, show how, exit non-zero."""
-    result = run("generate", "--from", "-", "--into", "python/x", "--language", "python")
-
-    assert result.code == 1
-    assert "no provider is configured for `generate`" in result.err
-    assert "[generate]" in result.err
-
-
-def test_generate_refuses_an_unsupported_source(run: Run, configured: Instance) -> None:
-    """A video URL is refused, listing the kinds; no request is made."""
-    seen: list[str] = []
-
-    result = run(
-        "generate",
-        "--from",
-        "https://www.youtube.com/watch?v=x",
-        "--into",
-        "python/x",
-        "--language",
-        "python",
-        transport=completions(KATA_ANSWER, seen),
-    )
-
-    assert result.code == 1
-    assert "unsupported source" in result.err
-    assert "text or Markdown file" in result.err
-    assert seen == []
-
-
-def test_generate_with_the_server_down_changes_nothing(
-    run: Run, configured: Instance, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An unreachable provider is one line and a non-zero exit."""
-    monkeypatch.setattr("sys.stdin", io.StringIO("notes"))
-
-    def down(_: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("refused")
-
-    result = run(
-        "generate",
-        "--from",
-        "-",
-        "--into",
-        "python/x",
-        "--language",
-        "python",
-        transport=httpx2.MockTransport(down),
-    )
-
-    assert result.code == 1
-    assert result.err.endswith(f"\nmiyagi: the provider at {LOCAL} is unreachable\n")
-    assert not (configured.katas_dir / "python").exists()
-
-
-def test_drafts_are_listed_apart_and_not_started(run: Run, make_kata: MakeKata) -> None:
-    """List shows drafts apart; start refuses one; accept makes it practisable."""
-    make_kata("python/plain", kata_id="k1")
-    path = make_kata("python/closures", kata_id="k2")
-    with (path / "kata.toml").open("a") as toml:
-        toml.write("draft = true\n")
-
-    listed = run("list").out
-    started = run("start", "python/closures")
-
-    assert listed.index("python/closures") > listed.index("drafts")
-    assert "closures" not in listed[: listed.index("drafts")]
-    assert "(draft)" in run("show", "python/closures").out
-    assert started.code == 1
-    assert "miyagi accept python/closures" in started.err
-    assert "python/closures" not in run("next").out
-    assert run("accept", "python/closures").out == "python/closures is now an ordinary kata\n"
-    assert "python/closures: never practised" in run("next").out
-
-
-def test_example_add_and_rm(run: Run, make_kata: MakeKata) -> None:
-    """Example marks and unmarks a kata."""
-    make_kata("python/plain", kata_id="k1")
-
-    assert "is an example" in run("example", "add", "python/plain").out
-    assert "example: yes" in run("show", "python/plain").out
-    assert "is no longer an example" in run("example", "rm", "python/plain").out
-
-
-def test_translate(run: Run, configured: Instance, make_kata: MakeKata) -> None:
-    """Translate writes a draft at the new address."""
-    make_kata("python/two-sum", kata_id="k1", steps=("01-counter", "02-late-binding"))
-
-    result = run(
-        "translate",
-        "python/two-sum",
-        "--into",
-        "go/two-sum",
-        "--language",
-        "go",
-        transport=completions(KATA_ANSWER),
-    )
-
-    assert result.code == 0, result.err
-    assert "Translated python/two-sum into draft go/two-sum" in result.out
-
-
-def test_verify_reports_each_step(run: Run, configured: Instance, tmp_path: Path) -> None:
+def test_verify_reports_each_step(run: Run, make_kata: MakeKata) -> None:
     """Verify prints pass or fail per step, with failing output, and exits non-zero on a fail."""
-    notes = tmp_path / "notes.md"
-    notes.write_text("x")
-    run(
-        "generate",
-        "--from",
-        str(notes),
-        "--into",
-        "python/closures",
-        "--language",
-        "python",
-        transport=completions(KATA_ANSWER),
-    )
+    path = make_kata("sh/count", kata_id="k1", steps=("01-counter", "02-late"))
+    toml = path / "kata.toml"
+    toml.write_text(toml.read_text().replace('"pytest"', '"sh test.sh"'))
+    for step, word in (("01-counter", "count"), ("02-late", "late")):
+        (path / "steps" / step / "test.sh").write_text(f"grep {word} counter.sh\n")
+        (path / "steps" / step / ".reference").mkdir()
+        (path / "steps" / step / ".reference" / "counter.sh").write_text(f"{word}=1\n")
 
-    passing = run("verify", "python/closures")
-    reference = configured.katas_dir / "python/closures/steps/02-late-binding/.reference"
-    (reference / "counter.py").write_text("early = 1\n")
-    failing = run("verify", "python/closures", "--timeout", "30")
+    passing = run("verify", "sh/count")
+    (path / "steps/02-late/.reference/counter.sh").write_text("early=1\n")
+    failing = run("verify", "sh/count", "--timeout", "30")
 
     assert passing.code == 0
-    assert passing.out == "step 1 counter: pass\nstep 2 late-binding: pass\n"
+    assert passing.out == "step 1 counter: pass\nstep 2 late: pass\n"
     assert failing.code == 1
-    assert "step 2 late-binding: FAIL" in failing.out
+    assert "step 2 late: FAIL" in failing.out
 
 
 def test_llm_check(run: Run, instance: Instance) -> None:
-    """A working generate and an unreachable hint: shown as such, exit non-zero."""
+    """A working complete and an unreachable hint: shown as such, exit non-zero."""
     (instance.root / ".miyagi" / "settings.toml").write_text(
-        GENERATE_SETTINGS
+        COMPLETE_SETTINGS
         + '[hint]\nkind = "openai-compatible"\nmodel = "small"\nbase_url = "http://127.0.0.1:9/v1"\n'
     )
 
@@ -578,7 +402,7 @@ def test_llm_check(run: Run, instance: Instance) -> None:
 
     assert result.code == 1
     lines = result.out.splitlines()
-    assert lines[0] == f"generate: openai-compatible local at {LOCAL}: working"
+    assert lines[0] == f"complete: openai-compatible local at {LOCAL}: working"
     assert lines[1].startswith("hint: openai-compatible small at http://127.0.0.1:9/v1: ")
     assert "unreachable" in lines[1]
 

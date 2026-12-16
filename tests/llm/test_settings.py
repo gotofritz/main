@@ -11,7 +11,7 @@ from miyagi.llm.settings import check_jobs, make_provider, settings_for
 
 LOCAL = "http://127.0.0.1:8080/v1"
 BOTH = f"""
-[generate]
+[complete]
 kind = "anthropic"
 model = "claude-opus-5-5"
 
@@ -32,35 +32,35 @@ def test_cloud_for_generation_local_for_hints(instance: Instance) -> None:
     write_settings(instance, BOTH)
     env = {"ANTHROPIC_API_KEY": "sk-test"}
 
-    generate = make_provider(settings_for(instance, "generate"), env=env)
+    complete = make_provider(settings_for(instance, "complete"), env=env)
     hint = make_provider(settings_for(instance, "hint"), env=env)
 
-    assert isinstance(generate, AnthropicProvider)
-    assert (generate.model, generate.timeout_s) == ("claude-opus-5-5", 120)
+    assert isinstance(complete, AnthropicProvider)
+    assert (complete.model, complete.timeout_s) == ("claude-opus-5-5", 120)
     assert isinstance(hint, OpenAICompatibleProvider)
     assert (hint.base_url, hint.timeout_s) == (LOCAL, 20)
 
 
 def test_not_configured_shows_how_to_set_one(instance: Instance) -> None:
     """No settings, or no section for the job: say so and show an example."""
-    with pytest.raises(MiyagiError, match=r"no provider is configured for `generate`") as caught:
-        settings_for(instance, "generate")
-    assert "[generate]" in str(caught.value)
+    with pytest.raises(MiyagiError, match=r"no provider is configured for `complete`") as caught:
+        settings_for(instance, "complete")
+    assert "[complete]" in str(caught.value)
 
     write_settings(instance, '[hint]\nkind = "anthropic"\nmodel = "m"\n')
-    with pytest.raises(MiyagiError, match="no provider is configured for `generate`"):
-        settings_for(instance, "generate")
+    with pytest.raises(MiyagiError, match="no provider is configured for `complete`"):
+        settings_for(instance, "complete")
 
 
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("[generate\n", "unreadable"),
-        ('[generate]\nkind = "gemini"\nmodel = "m"\n', "kind must be one of anthropic"),
-        ('[generate]\nkind = "anthropic"\n', "needs a model"),
-        ('[generate]\nkind = "openai-compatible"\nmodel = "m"\n', "needs a base_url"),
-        ('[generate]\nkind = "anthropic"\nmodel = "m"\ntimeout = 0\n', "timeout must be"),
-        ('[generate]\nkind = "anthropic"\nmodel = "m"\napi_key = "sk"\n', "never put a key"),
+        ("[complete\n", "unreadable"),
+        ('[complete]\nkind = "gemini"\nmodel = "m"\n', "kind must be one of anthropic"),
+        ('[complete]\nkind = "anthropic"\n', "needs a model"),
+        ('[complete]\nkind = "openai-compatible"\nmodel = "m"\n', "needs a base_url"),
+        ('[complete]\nkind = "anthropic"\nmodel = "m"\ntimeout = 0\n', "timeout must be"),
+        ('[complete]\nkind = "anthropic"\nmodel = "m"\napi_key = "sk"\n', "never put a key"),
     ],
 )
 def test_invalid_settings_are_refused(instance: Instance, text: str, message: str) -> None:
@@ -68,7 +68,7 @@ def test_invalid_settings_are_refused(instance: Instance, text: str, message: st
     write_settings(instance, text)
 
     with pytest.raises(MiyagiError, match=message):
-        settings_for(instance, "generate")
+        settings_for(instance, "complete")
 
 
 def test_missing_key_names_the_variable(instance: Instance) -> None:
@@ -76,17 +76,17 @@ def test_missing_key_names_the_variable(instance: Instance) -> None:
     write_settings(instance, BOTH + '\n[other]\nkind = "x"\n')
 
     with pytest.raises(MiyagiError, match="ANTHROPIC_API_KEY is not set"):
-        make_provider(settings_for(instance, "generate"), env={})
+        make_provider(settings_for(instance, "complete"), env={})
 
 
 def test_key_env_is_configurable(instance: Instance) -> None:
     """`key_env` names another variable, also for an OpenAI-compatible server."""
     write_settings(
         instance,
-        f'[generate]\nkind = "openai-compatible"\nmodel = "m"\nbase_url = "{LOCAL}"\n'
+        f'[complete]\nkind = "openai-compatible"\nmodel = "m"\nbase_url = "{LOCAL}"\n'
         'key_env = "MY_KEY"\ntimeout = 5\n',
     )
-    settings = settings_for(instance, "generate")
+    settings = settings_for(instance, "complete")
 
     with pytest.raises(MiyagiError, match="MY_KEY is not set"):
         make_provider(settings, env={})
@@ -99,7 +99,7 @@ def test_check_reports_each_job(instance: Instance) -> None:
     """A working job, an unreachable one, and one with no provider."""
     write_settings(
         instance,
-        f'[generate]\nkind = "openai-compatible"\nmodel = "good"\nbase_url = "{LOCAL}"\n'
+        f'[complete]\nkind = "openai-compatible"\nmodel = "good"\nbase_url = "{LOCAL}"\n'
         '[hint]\nkind = "openai-compatible"\nmodel = "down"\nbase_url = "http://127.0.0.1:9/v1"\n',
     )
 
@@ -111,7 +111,7 @@ def test_check_reports_each_job(instance: Instance) -> None:
 
     results = check_jobs(instance, env={}, transport=httpx2.MockTransport(handler))
 
-    assert [(r.job, r.ok) for r in results] == [("generate", True), ("hint", False)]
+    assert [(r.job, r.ok) for r in results] == [("complete", True), ("hint", False)]
     assert results[0].provider == f"openai-compatible good at {LOCAL}"
     assert "unreachable" in results[1].message
 

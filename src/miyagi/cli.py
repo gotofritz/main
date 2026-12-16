@@ -12,7 +12,7 @@ from miyagi import MiyagiError, __version__
 from miyagi.clock import Clock, SystemClock, local
 from miyagi.durations import format_duration, parse_duration
 from miyagi.instance import find_instance, init_instance
-from miyagi.services import OUTCOMES, Ctx, catalogue, generate, log, open_ctx, schedule, sessions
+from miyagi.services import OUTCOMES, Ctx, catalogue, log, open_ctx, schedule, sessions
 from miyagi.services.verify import verify
 
 if TYPE_CHECKING:
@@ -163,23 +163,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("skillset", nargs="?")
     p.add_argument("-n", type=int, default=5, dest="count")
 
-    p = command("generate", "generate a draft kata from a file, stdin or a web page")
-    p.add_argument("--from", dest="source", required=True, help="a .md or .txt file, - or a URL")
-    p.add_argument("--into", dest="address", required=True, help="<skillset>/<kata>")
-    p.add_argument("--language", required=True)
-    p.add_argument("--steps", type=int, help="how many steps to ask for")
-    p = command("translate", "generate a draft of a kata in another language")
+    p = command("verify", "run each prompt's tests against its reference, in a scratch folder")
     p.add_argument("kata")
-    p.add_argument("--into", dest="address", required=True, help="<skillset>/<kata>")
-    p.add_argument("--language", required=True)
-    p = command("accept", "make a draft an ordinary kata")
-    p.add_argument("kata")
-    p = command("example", "mark or unmark a kata as an example for generation")
-    p.add_argument("action", choices=("add", "rm"))
-    p.add_argument("kata")
-    p = command("verify", "run each step's tests against its reference, in a scratch folder")
-    p.add_argument("kata")
-    p.add_argument("--timeout", type=float, default=120, help="seconds per step, default 120")
+    p.add_argument("--timeout", type=float, default=120, help="seconds per prompt, default 120")
     p = command("llm", "check the LLM providers")
     p.add_argument("action", choices=("check",))
 
@@ -285,7 +271,7 @@ def _list(ctx: Ctx, args: argparse.Namespace) -> int:
     if not views:
         print("No katas yet: `miyagi new <skillset>/<kata>` makes one.")
     skillset = None
-    for view in (v for v in views if not v.kata.draft):
+    for view in views:
         if view.kata.skillset != skillset:
             skillset = view.kata.skillset
             print(skillset)
@@ -294,29 +280,18 @@ def _list(ctx: Ctx, args: argparse.Namespace) -> int:
             f"  {view.kata.name}  {view.kata.title}  {steps} step{'s' * (steps != 1)}  "
             f"{_summary_text(view.summary)}  {_schedule_text(view)}{_progress_text(view.progress)}"
         )
-    drafts = [v.kata for v in views if v.kata.draft]
-    if drafts:
-        print("drafts (review, `miyagi verify`, then `miyagi accept`)")
-    for kata in drafts:
-        steps = len(kata.steps)
-        print(f"  {kata.address}  {kata.title}  {steps} step{'s' * (steps != 1)}  draft")
     return 0
 
 
 def _show(ctx: Ctx, args: argparse.Namespace) -> int:
     view = catalogue.kata_view(ctx, args.kata)
     kata = view.kata
-    print(f"{kata.address}: {kata.title}{' (draft)' if kata.draft else ''}")
+    print(f"{kata.address}: {kata.title}")
     if kata.description:
         print(kata.description)
     print(f"language: {kata.language or '-'}   tests: {kata.test_command or '-'}")
-    if kata.example:
-        print("example: yes")
     print(f"practice: {_summary_text(view.summary)}")
-    if kata.draft:
-        print(f"schedule: none until `miyagi accept {kata.address}`")
-    else:
-        print(f"schedule: {_schedule_text(view)}{_progress_text(view.progress)}")
+    print(f"schedule: {_schedule_text(view)}{_progress_text(view.progress)}")
     print("steps:")
     for step in kata.steps:
         if len(step.prompts) == 1:
@@ -500,60 +475,6 @@ def _next(ctx: Ctx, args: argparse.Namespace) -> int:
     return 0
 
 
-def _generate(ctx: Ctx, args: argparse.Namespace) -> int:
-    # Imported here, like the web stack, so practice commands start without the LLM clients.
-    from miyagi.llm.settings import make_provider, settings_for
-    from miyagi.sources import read_source
-
-    generate.ensure_free(ctx, args.address)
-    settings = settings_for(ctx.instance, "generate")
-    provider = make_provider(settings, env=os.environ, transport=args.transport)
-    source = read_source(args.source, stdin=sys.stdin, transport=args.transport)
-    print(f"Asking {provider.label}; this can take a few minutes.", file=sys.stderr)
-    kata = generate.generate(
-        ctx,
-        provider=provider,
-        source=source,
-        address=args.address,
-        language=args.language,
-        steps=args.steps,
-    )
-    print(f"Generated draft {kata.address} with {len(kata.steps)} steps in {kata.path}")
-    _after_draft(kata.address)
-    return 0
-
-
-def _translate(ctx: Ctx, args: argparse.Namespace) -> int:
-    from miyagi.llm.settings import make_provider, settings_for  # see _generate
-
-    generate.ensure_free(ctx, args.address)
-    settings = settings_for(ctx.instance, "generate")
-    provider = make_provider(settings, env=os.environ, transport=args.transport)
-    print(f"Asking {provider.label}; this can take a few minutes.", file=sys.stderr)
-    kata = generate.translate(
-        ctx, provider=provider, original=args.kata, address=args.address, language=args.language
-    )
-    print(f"Translated {args.kata} into draft {kata.address} in {kata.path}")
-    _after_draft(kata.address)
-    return 0
-
-
-def _after_draft(address: str) -> None:
-    print(f"Review it, run `miyagi verify {address}`, then `miyagi accept {address}`.")
-
-
-def _accept(ctx: Ctx, args: argparse.Namespace) -> int:
-    kata = catalogue.accept(ctx, args.kata)
-    print(f"{kata.address} is now an ordinary kata")
-    return 0
-
-
-def _example(ctx: Ctx, args: argparse.Namespace) -> int:
-    kata = catalogue.set_example(ctx, args.kata, example=args.action == "add")
-    print(f"{kata.address} {'is an example' if kata.example else 'is no longer an example'}")
-    return 0
-
-
 def _verify(ctx: Ctx, args: argparse.Namespace) -> int:
     results = verify(ctx, args.kata, timeout_s=args.timeout)
     for result in results:
@@ -564,7 +485,8 @@ def _verify(ctx: Ctx, args: argparse.Namespace) -> int:
 
 
 def _llm(ctx: Ctx, args: argparse.Namespace) -> int:
-    from miyagi.llm.settings import check_jobs  # see _generate
+    # Imported here, like the web stack, so practice commands start without the LLM clients.
+    from miyagi.llm.settings import check_jobs
 
     results = check_jobs(ctx.instance, env=os.environ, transport=args.transport)
     for result in results:
@@ -595,10 +517,6 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "log-rm": _log_rm,
     "stats": _stats,
     "next": _next,
-    "generate": _generate,
-    "translate": _translate,
-    "accept": _accept,
-    "example": _example,
     "verify": _verify,
     "llm": _llm,
 }

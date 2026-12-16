@@ -33,7 +33,7 @@ SETTINGS = """\
 # Which LLM provider does which job. Keys never go here: they are read from the
 # environment variable named by key_env. `miyagi llm check` tries each job.
 
-# [generate]
+# [complete]
 # kind = "anthropic"
 # model = "claude-opus-5-5"
 # key_env = "ANTHROPIC_API_KEY"
@@ -46,7 +46,6 @@ SETTINGS = """\
 # timeout = 20
 """
 REQUIRED = ("id", "title", "language", "test_command")
-FLAGS = ("draft", "example")
 
 
 @dataclass(frozen=True)
@@ -136,10 +135,6 @@ class Kata:
     name: str
     path: Path
     steps: tuple[Step, ...]
-    draft: bool = False
-    """Generated and not yet accepted: kept out of practice."""
-    example: bool = False
-    """Sent to the provider as an example when generating."""
 
     @property
     def address(self) -> str:
@@ -208,7 +203,7 @@ def load_katas(instance: Instance) -> tuple[list[Kata], list[Problem]]:
             problems.append(Problem(skillset_dir, NAME_RULE))
             continue
         for kata_dir in _subdirs(skillset_dir):
-            kata, found = load_kata(kata_dir)
+            kata, found = _load_kata(kata_dir)
             problems.extend(found)
             katas.extend([kata] if kata else [])
     counts = Counter(k.id for k in katas)
@@ -224,8 +219,7 @@ def _subdirs(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.is_dir() and not p.name.startswith("."))
 
 
-def load_kata(path: Path) -> tuple[Kata | None, list[Problem]]:
-    """The kata in `path`, or the problems with it."""
+def _load_kata(path: Path) -> tuple[Kata | None, list[Problem]]:
     problems: list[Problem] = []
     if not NAME_RE.fullmatch(path.name):
         return None, [Problem(path, NAME_RULE)]
@@ -243,11 +237,6 @@ def load_kata(path: Path) -> tuple[Kata | None, list[Problem]]:
             missing = ["id"]
         if missing:
             problems.append(Problem(toml_path, f"missing {', '.join(missing)}"))
-        problems.extend(
-            Problem(toml_path, f"{flag} must be true or false")
-            for flag in FLAGS
-            if not isinstance(data.get(flag, False), bool)
-        )
     steps, step_problems = _load_steps(path / "steps")
     problems.extend(step_problems)
     if problems:
@@ -263,8 +252,6 @@ def load_kata(path: Path) -> tuple[Kata | None, list[Problem]]:
         name=path.name,
         path=path,
         steps=tuple(steps),
-        draft=data.get("draft") is True,
-        example=data.get("example") is True,
     ), []
 
 
@@ -315,15 +302,7 @@ def _load_prompts(step_dir: Path, slug: str) -> tuple[list[Prompt], list[Problem
 
 
 def write_kata_toml(
-    path: Path,
-    *,
-    kata_id: str,
-    title: str,
-    description: str,
-    language: str,
-    test_command: str,
-    draft: bool = False,
-    generated_by: dict[str, str] | None = None,
+    path: Path, *, kata_id: str, title: str, description: str, language: str, test_command: str
 ) -> None:
     """Write `kata.toml`; JSON strings are valid TOML basic strings."""
     fields = {
@@ -333,28 +312,9 @@ def write_kata_toml(
         "language": language,
         "test_command": test_command,
     }
-    lines = [f"{key} = {json.dumps(value)}\n" for key, value in fields.items()]
-    if draft:
-        lines.append("draft = true\n")
-    if generated_by:
-        pairs = ", ".join(f"{key} = {json.dumps(value)}" for key, value in generated_by.items())
-        lines.append(f"generated_by = {{ {pairs} }}\n")
-    (path / "kata.toml").write_text("".join(lines))
-
-
-def set_flag(path: Path, key: str, *, value: bool) -> None:
-    """Set a top-level flag in `kata.toml` to true, or remove it; keep every other line."""
-    toml = path / "kata.toml"
-    lines = toml.read_text().splitlines(keepends=True)
-    first_table = next((i for i, line in enumerate(lines) if line.lstrip().startswith("[")), None)
-    end = len(lines) if first_table is None else first_table
-    setting = re.compile(rf"\s*{re.escape(key)}\s*=")
-    head = [line for line in lines[:end] if not setting.match(line)]
-    if value:
-        if head and not head[-1].endswith("\n"):
-            head[-1] += "\n"
-        head.append(f"{key} = true\n")
-    toml.write_text("".join(head + lines[end:]))
+    (path / "kata.toml").write_text(
+        "".join(f"{key} = {json.dumps(value)}\n" for key, value in fields.items())
+    )
 
 
 def renumber_steps(steps_dir: Path, ordered: list[Path]) -> None:

@@ -7,7 +7,7 @@ import pytest
 
 from miyagi import MiyagiError
 from miyagi.clock import FixedClock
-from miyagi.services import Ctx, catalogue, log, schedule, sessions
+from miyagi.services import Ctx, catalogue, log, sessions
 
 MakeKata = Callable[..., Path]
 
@@ -184,50 +184,3 @@ def test_overview_and_kata_view(ctx: Ctx, make_kata: MakeKata, clock: FixedClock
     assert view.progress is not None
     assert view.progress.next_step == 2
     assert views[0].schedule.box is None
-
-
-def _draft(make_kata: MakeKata, address: str, kata_id: str) -> Path:
-    path = make_kata(address, kata_id=kata_id)
-    with (path / "kata.toml").open("a") as toml:
-        toml.write("draft = true\n")
-    return path
-
-
-def test_accept_makes_a_draft_an_ordinary_kata(ctx: Ctx, make_kata: MakeKata) -> None:
-    """Accept clears the mark: never practised, due now, offered by next."""
-    _draft(make_kata, "python/closures", "k1")
-
-    catalogue.accept(ctx, "python/closures")
-
-    view = catalogue.kata_view(ctx, "python/closures")
-    assert not view.kata.draft
-    assert (view.schedule.box, view.summary.runs) == (None, 0)
-    assert [i.kata.address for i in schedule.what_next(ctx).items] == ["python/closures"]
-
-
-def test_accept_refuses_a_kata_that_is_not_a_draft(ctx: Ctx, make_kata: MakeKata) -> None:
-    """Only a draft can be accepted."""
-    make_kata("python/closures", kata_id="k1")
-
-    with pytest.raises(MiyagiError, match="not a draft"):
-        catalogue.accept(ctx, "python/closures")
-
-
-def test_example_add_and_rm(ctx: Ctx, make_kata: MakeKata) -> None:
-    """A kata is marked and unmarked as an example."""
-    make_kata("python/closures", kata_id="k1")
-
-    catalogue.set_example(ctx, "python/closures", example=True)
-    assert ctx.kata("python/closures").example
-    catalogue.set_example(ctx, "python/closures", example=False)
-    assert not ctx.kata("python/closures").example
-
-
-def test_drafts_stay_out_of_practice(ctx: Ctx, make_kata: MakeKata) -> None:
-    """A draft is not offered by next, cannot be started, and is not 'never practised'."""
-    _draft(make_kata, "python/closures", "k1")
-
-    assert schedule.what_next(ctx).items == []
-    with pytest.raises(MiyagiError, match=r"python/closures is a draft.*miyagi accept"):
-        sessions.start(ctx, "python/closures")
-    assert log.stats(ctx).never == []

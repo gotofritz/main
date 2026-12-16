@@ -1,7 +1,7 @@
 """Which provider does which job, from the instance's `.miyagi/settings.toml`.
 
 ```toml
-[generate]
+[complete]
 kind = "anthropic"            # or "openai-compatible"
 model = "claude-opus-5-5"
 key_env = "ANTHROPIC_API_KEY" # the variable holding the key; never the key
@@ -27,7 +27,7 @@ from miyagi.llm.openai_compat import OpenAICompatibleProvider
 from miyagi.llm.provider import Provider
 
 # Jobs and their default timeouts, in seconds.
-JOBS = {"generate": 120, "hint": 20}
+JOBS = {"complete": 120, "hint": 20}
 KINDS = ("anthropic", "openai-compatible")
 DEFAULT_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY"}
 SETTINGS = ".miyagi/settings.toml"

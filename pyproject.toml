@@ -26,7 +26,6 @@ dependencies = [
   "markdown-it-py>=4.3.0",
   "python-multipart>=0.0.34",
   "starlette>=1.10.0",
-  "trafilatura>=2.4.0",
   "uvicorn>=0.56.0"
 ]
 

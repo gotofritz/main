@@ -145,20 +145,6 @@ def test_htmx_is_vendored(client: TestClient) -> None:
     assert "htmx" in response.text
 
 
-def test_a_draft_is_marked_and_offers_no_start(client: TestClient, fizzbuzz: Path) -> None:
-    """A draft shows as one, with no start form and no place in next."""
-    with (fizzbuzz / "kata.toml").open("a") as toml:
-        toml.write("draft = true\n")
-
-    tree, upcoming, _, _, kata, _, _ = _pages(client)
-
-    assert "draft, not scheduled" in tree
-    assert "never practised" not in tree
-    assert "python/fizzbuzz" not in upcoming
-    assert "Start or continue" not in kata
-    assert "miyagi accept python/fizzbuzz" in kata
-
-
 def test_steps_made_of_prompts(
     client: TestClient,
     make_kata: MakeKata,

@@ -12,7 +12,6 @@ from miyagi.instance import (
     load_katas,
     parse_address,
     renumber_steps,
-    set_flag,
     validate_name,
     write_kata_toml,
 )
@@ -101,22 +100,6 @@ def remove_step(ctx: Ctx, address: str, position: int) -> None:
 def check(ctx: Ctx) -> list[Problem]:
     """Every problem with the definitions."""
     return load_katas(ctx.instance)[1]
-
-
-def accept(ctx: Ctx, address: str) -> Kata:
-    """Clear a draft's mark: it becomes an ordinary kata, never practised."""
-    kata = ctx.kata(address)
-    if not kata.draft:
-        raise MiyagiError(f"{kata.address} is not a draft")
-    set_flag(kata.path, "draft", value=False)
-    return ctx.kata(address)
-
-
-def set_example(ctx: Ctx, address: str, *, example: bool) -> Kata:
-    """Mark a kata as an example for generation, or unmark it."""
-    kata = ctx.kata(address)
-    set_flag(kata.path, "example", value=example)
-    return ctx.kata(address)
 
 
 def move_kata(ctx: Ctx, source: str, target: str) -> Kata:

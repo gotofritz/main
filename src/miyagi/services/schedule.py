@@ -78,7 +78,7 @@ def what_next(ctx: Ctx, *, limit: int = 5, skillset: str | None = None) -> NextL
     """Runs in progress (parked first), then due (most overdue first), then new (oldest first)."""
     if skillset:
         validate_name(skillset)
-    katas = [k for k in ctx.katas() if skillset in (None, k.skillset) and not k.draft]
+    katas = [k for k in ctx.katas() if skillset in (None, k.skillset)]
     progress = sessions.in_progress(ctx)
     plans = schedules(ctx)
     first_seen = dict(ctx.conn.execute("SELECT id, first_seen_at FROM kata").fetchall())

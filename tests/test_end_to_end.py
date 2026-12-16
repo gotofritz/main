@@ -1,10 +1,8 @@
-"""Whole flows through the CLI: practice, generation, and the web app finishing a CLI attempt."""
+"""A whole practice flow through the CLI, and the web app finishing a CLI attempt."""
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 
-import httpx2
 import pytest
 from starlette.testclient import TestClient
 
@@ -77,64 +75,6 @@ def test_cli_start_web_finish(
     cli.main(["--root", str(instance.root), "log"], clock=clock)
 
     assert "7m  hard" in capsys.readouterr().out
-
-
-def test_generate_check_verify_accept_next(
-    tmp_path: Path, clock: FixedClock, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A generated draft is checked, verified and accepted, then offered by next."""
-    root = tmp_path / "my-katas"
-    answer = {
-        "title": "Counter",
-        "description": "A closure that counts.",
-        "test_command": "sh test.sh",
-        "steps": [
-            {
-                "slug": slug,
-                "prompt": f"# {slug}\n",
-                "files": [
-                    {"path": "counter.txt", "role": "starter", "contents": "todo\n"},
-                    {
-                        "path": "test.sh",
-                        "role": "test",
-                        "contents": f"grep -x {word} counter.txt\n",
-                    },
-                    {"path": "counter.txt", "role": "reference", "contents": f"{word}\n"},
-                ],
-            }
-            for slug, word in (("count", "1"), ("reset", "0"))
-        ],
-    }
-
-    def server(_: httpx2.Request) -> httpx2.Response:
-        content = json.dumps(answer)
-        return httpx2.Response(200, json={"choices": [{"message": {"content": content}}]})
-
-    def miyagi(*args: str, code: int = 0) -> str:
-        assert (
-            cli.main(
-                ["--root", str(root), *args], clock=clock, transport=httpx2.MockTransport(server)
-            )
-            == code
-        ), capsys.readouterr().err
-        return capsys.readouterr().out
-
-    cli.main(["init", str(root)])
-    (root / ".miyagi" / "settings.toml").write_text(
-        '[generate]\nkind = "openai-compatible"\nmodel = "local"\n'
-        'base_url = "http://127.0.0.1:8080/v1"\n'
-    )
-    notes = tmp_path / "notes.md"
-    notes.write_text("Counters are closures.")
-
-    miyagi("generate", "--from", str(notes), "--into", "python/counter", "--language", "python")
-    assert "All katas are valid" in miyagi("check")
-    assert "Nothing to practise now" in miyagi("next")
-    assert miyagi("verify", "python/counter") == "step 1 count: pass\nstep 2 reset: pass\n"
-    miyagi("accept", "python/counter")
-    assert "python/counter: never practised" in miyagi("next")
-    assert "# count" in miyagi("start", "python/counter")
-    assert (root / "work" / "python" / "counter" / "counter.txt").read_text() == "todo\n"
 
 
 def test_a_step_of_three_prompts(
