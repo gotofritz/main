@@ -98,6 +98,17 @@ def test_failures_are_one_line_reasons(handler: Handler, message: str) -> None:
         (answer('{"a": 1', finish_reason="length"), "cut off"),
         (httpx2.Response(200, text="<html>"), "not a chat completion"),
         (httpx2.Response(200, json={"choices": []}), "not a chat completion"),
+        (
+            httpx2.Response(200, json={"error": {"message": "prompt too long"}}),
+            "not a chat completion: .*prompt too long",
+        ),
+        (
+            httpx2.Response(
+                200,
+                json={"choices": [{"message": {"content": None, "reasoning": "hmm"}}]},
+            ),
+            "no answer text",
+        ),
     ],
 )
 def test_unusable_answers_keep_the_raw_text(response: httpx2.Response, message: str) -> None:

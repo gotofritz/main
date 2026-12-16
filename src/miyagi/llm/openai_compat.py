@@ -51,11 +51,18 @@ class OpenAICompatibleProvider:
             content = choice["message"]["content"]
         except ValueError, KeyError, IndexError, TypeError:
             raise UnusableAnswerError(
-                f"{self.label} answered with something that is not a chat completion",
+                f"{self.label} answered with something that is not a chat completion: "
+                + " ".join(response.text.split())[:300],
                 raw=response.text,
             ) from None
         if choice.get("finish_reason") == "length":
             raise UnusableAnswerError(
                 f"{self.label} ran out of tokens; the answer is cut off", raw=content
+            )
+        if not isinstance(content, str) or not content.strip():
+            raise UnusableAnswerError(
+                f"{self.label} gave no answer text (a thinking model may have spent its "
+                "answer on reasoning)",
+                raw=response.text,
             )
         return parse_json(content)
