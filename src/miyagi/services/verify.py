@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from miyagi import MiyagiError
-from miyagi.instance import PROMPTS, REFERENCE, Kata, Prompt, Step
+from miyagi.instance import NOT_COPIED, REFERENCE, Kata, Prompt, Step
 from miyagi.services import Ctx
 
 TIMEOUT_S = 120
@@ -45,7 +45,7 @@ def run_prompt(
     slug = step.slug if len(step.prompts) == 1 else f"{step.slug}/{prompt.slug}"
     if with_reference and not prompt.reference_files():
         return StepResult(step.index, slug, passed=False, output="no reference implementation")
-    skip = shutil.ignore_patterns(REFERENCE, PROMPTS)
+    skip = shutil.ignore_patterns(*NOT_COPIED)
     with tempfile.TemporaryDirectory(prefix="miyagi-verify-") as scratch:
         for earlier in kata.steps[: step.index]:
             shutil.copytree(earlier.path, scratch, ignore=skip, dirs_exist_ok=True)

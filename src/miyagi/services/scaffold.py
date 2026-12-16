@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 
 from miyagi import MiyagiError
 from miyagi.instance import (
+    GITKEEP,
     PROMPTS,
     REFERENCE,
     STEP_RE,
@@ -122,6 +123,7 @@ def add_prompt(
     if step.single:
         _into_first_prompt(step.path, prompts_dir / f"01-{step.slug}")
     prompts_dir.mkdir(exist_ok=True)
+    (step.path / GITKEEP).unlink(missing_ok=True)
     existing = sorted(p for p in prompts_dir.iterdir() if p.is_dir() and STEP_RE.fullmatch(p.name))
     if any(p.name.split("-", 1)[1] == slug for p in existing):
         raise MiyagiError(f"step {step_index} of {kata.address} already has a prompt {slug!r}")

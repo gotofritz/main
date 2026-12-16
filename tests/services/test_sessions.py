@@ -63,6 +63,16 @@ def test_a_step_without_prompts_cannot_start(ctx: Ctx, fizzbuzz: Path, workspace
     assert (workspace / "old.py").is_file()
 
 
+def test_gitkeep_is_not_a_file_of_the_kata(ctx: Ctx, fizzbuzz: Path, workspace: Path) -> None:
+    """A step's `.gitkeep` is never listed or copied into the workspace."""
+    (fizzbuzz / "steps/01-parse/.gitkeep").write_text("")
+
+    sessions.start(ctx, "python/fizzbuzz")
+
+    assert ".gitkeep" not in ctx.kata("python/fizzbuzz").steps[0].prompts[0].files()
+    assert not (workspace / ".gitkeep").exists()
+
+
 def test_new_run_clears_old_work(ctx: Ctx, fizzbuzz: Path, workspace: Path) -> None:
     """New run clears old work."""
     workspace.mkdir(parents=True)

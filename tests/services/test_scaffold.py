@@ -64,7 +64,7 @@ def test_add_to_a_step_without_prompts(ctx: Ctx) -> None:
 
     step = ctx.instance.katas_dir / "python/calc/steps/01-start"
     assert prompt.path == step / "prompts/01-parse"
-    assert sorted(p.name for p in step.iterdir()) == ["prompts"]
+    assert sorted(p.name for p in step.iterdir()) == ["prompts"]  # .gitkeep is gone
     assert [p.slug for p in ctx.kata("python/calc").steps[0].prompts] == ["parse"]
 
 

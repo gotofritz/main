@@ -91,7 +91,8 @@ miyagi new python/fizzbuzz --title "Fizz Buzz" --language python \
 ```
 
 This makes `katas/python/fizzbuzz/` with a `kata.toml` and an empty first
-step, `steps/01-start/`, with no prompts yet. Add them with `miyagi prompt add`
+step, `steps/01-start/`, with no prompts yet (just a `.gitkeep`, so git keeps
+the folder; miyagi ignores it). Add them with `miyagi prompt add`
 (see [Write prompts with an LLM](#write-prompts-with-an-llm)), or write
 `steps/01-start/PROMPT.md` by hand for a step with a single prompt. A step
 with no prompts cannot be started. Names are lower-case kebab-case (`two-sum`,

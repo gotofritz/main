@@ -39,22 +39,22 @@ A step SHALL be one sitting of practice, meant to take about 20–30 minutes, ma
 - **THEN** the kata is valid, and `show` and the web UI say step 2 has no prompts yet
 
 ### Requirement: Create a kata
-`miyagi new <skillset>/<kata>` SHALL write `kata.toml` with a new id, the given title (default: the kata name), description, language and test command, and an empty first step `01-start` with no prompts. It SHALL refuse an address that is taken.
+`miyagi new <skillset>/<kata>` SHALL write `kata.toml` with a new id, the given title (default: the kata name), description, language and test command, and a first step `01-start` with no prompts, holding only a `.gitkeep` so git keeps it. It SHALL refuse an address that is taken.
 
 #### Scenario: Create
 - **WHEN** the user runs `miyagi new python/fizzbuzz --language python --test-command "pytest" --description "Classic warm-up"`
-- **THEN** `katas/python/fizzbuzz/kata.toml` exists with those values, and `katas/python/fizzbuzz/steps/01-start/` is an empty folder
+- **THEN** `katas/python/fizzbuzz/kata.toml` exists with those values, and `katas/python/fizzbuzz/steps/01-start/` holds only `.gitkeep`
 
 #### Scenario: Address taken
 - **WHEN** the user creates a kata whose folder already exists
 - **THEN** the system refuses and changes nothing
 
 ### Requirement: Manage steps
-The system SHALL add an empty step, with no prompts yet, at the end or at a given position, remove a step, and move a step to another position, renumbering step folders so their numbers stay contiguous. A kata SHALL keep at least one step. Steps can also be added by hand as folders.
+The system SHALL add a step with no prompts yet, holding only a `.gitkeep`, at the end or at a given position, remove a step, and move a step to another position, renumbering step folders so their numbers stay contiguous. A kata SHALL keep at least one step. Steps can also be added by hand as folders.
 
 #### Scenario: Add a step
 - **WHEN** the user runs `miyagi step add python/fizzbuzz evaluate`
-- **THEN** `steps/02-evaluate/` exists and is empty
+- **THEN** `steps/02-evaluate/` exists and holds only `.gitkeep`
 
 #### Scenario: Move a step
 - **WHEN** the user moves step 3 of 3 to position 1
@@ -70,3 +70,12 @@ The system SHALL add an empty step, with no prompts yet, at the end or at a give
 #### Scenario: Missing prompt
 - **WHEN** `steps/02-evaluate/prompts/01-parse/` has no `PROMPT.md`
 - **THEN** `miyagi check` names that folder and exits with a non-zero status
+
+## ADDED Requirements
+
+### Requirement: Keeping empty steps in git
+A step with no prompts made by miyagi SHALL hold a `.gitkeep`. A `.gitkeep` SHALL never count as a file of a step or prompt, nor be copied to the workspace or a `verify` scratch folder.
+
+#### Scenario: Ignored
+- **WHEN** a step holds `PROMPT.md` and `.gitkeep` and the user starts it
+- **THEN** `show` lists only `PROMPT.md` and the workspace has no `.gitkeep`

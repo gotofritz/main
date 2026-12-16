@@ -29,6 +29,8 @@ NAME_RULE = (
 )
 REFERENCE = ".reference"
 PROMPTS = "prompts"
+GITKEEP = ".gitkeep"
+NOT_COPIED = (REFERENCE, PROMPTS, GITKEEP)  # never part of the files a practiser gets
 GITIGNORE = "work/\n.miyagi/*.db-wal\n.miyagi/*.db-shm\n"
 SETTINGS = """\
 # Which LLM provider does which job. Keys never go here: they are read from the
@@ -95,7 +97,7 @@ class Prompt:
 
     def files(self) -> list[str]:
         """The prompt's file names, relative to it, without the reference."""
-        return _files(self.path, skip=(REFERENCE, PROMPTS))
+        return _files(self.path, skip=NOT_COPIED)
 
     def reference_files(self) -> list[tuple[str, str]]:
         """The reference implementation after this prompt as (name, contents); only for reveal."""
@@ -125,7 +127,7 @@ class Step:
         """Files for the whole step, in a step made of prompt folders; else none."""
         if not self.prompts or self.single:
             return []
-        return _files(self.path, skip=(REFERENCE, PROMPTS))
+        return _files(self.path, skip=NOT_COPIED)
 
 
 @dataclass(frozen=True)

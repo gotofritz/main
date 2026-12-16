@@ -30,8 +30,7 @@ def test_new_writes_the_kata(ctx: Ctx) -> None:
     assert kata.description == "Classic warm-up"
     assert len(kata.id) == 36
     step = ctx.instance.katas_dir / "python/fizzbuzz/steps/01-start"
-    assert step.is_dir()
-    assert list(step.iterdir()) == []
+    assert [p.name for p in step.iterdir()] == [".gitkeep"]
     assert kata.steps[0].prompts == ()
 
 
@@ -74,7 +73,8 @@ def test_add_a_step_at_the_end_or_a_position(ctx: Ctx) -> None:
 
     assert step.path.name == "02-evaluate"
     assert step.prompts == ()
-    assert list((ctx.instance.katas_dir / "python/fizzbuzz/steps/03-evaluate").iterdir()) == []
+    evaluate = ctx.instance.katas_dir / "python/fizzbuzz/steps/03-evaluate"
+    assert [p.name for p in evaluate.iterdir()] == [".gitkeep"]
     assert _step_names(ctx, "python/fizzbuzz") == ["01-parse", "02-start", "03-evaluate"]
 
 

@@ -22,7 +22,7 @@ against the solution.
 
 #### Scenario: A step with no prompts
 - **WHEN** the user adds a prompt `parse` to the empty step `01-start` that `miyagi new` made
-- **THEN** `prompts/01-parse/` is its first prompt and nothing else is created
+- **THEN** `prompts/01-parse/` is its first prompt, the step's `.gitkeep` is removed, and nothing else is created
 
 ### Requirement: One prompt, one set of files
 Every new prompt SHALL get its own placeholders: a `PROMPT.md` with a heading and an empty bullet list, an implementation file for the practiser named after the prompt's slug and the kata's language, and a reference file of the same name in `.reference/`, each with a placeholder comment. Nothing SHALL be carried over from earlier prompts; a prompt that builds on earlier code leaves the author to copy it in by hand.

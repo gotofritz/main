@@ -14,7 +14,7 @@ from pathlib import Path
 
 from miyagi import MiyagiError
 from miyagi.clock import from_text
-from miyagi.instance import PROMPTS, REFERENCE, Kata, Prompt, Step
+from miyagi.instance import NOT_COPIED, Kata, Prompt, Step
 from miyagi.services import Ctx, check_outcome, worst
 
 ATTEMPT_QUERY = """
@@ -229,7 +229,7 @@ def start(ctx: Ctx, address: str, *, timebox_s: int | None = None) -> Started:
                 shutil.copytree(
                     step.path,
                     folder,
-                    ignore=shutil.ignore_patterns(REFERENCE, PROMPTS),
+                    ignore=shutil.ignore_patterns(*NOT_COPIED),
                     dirs_exist_ok=True,
                 )
             _copy_prompt(prompt, folder)
@@ -266,7 +266,7 @@ def advance(ctx: Ctx) -> Advanced:
 def _copy_prompt(prompt: Prompt, folder: Path) -> None:
     """A prompt's files over the user's work, never its reference."""
     shutil.copytree(
-        prompt.path, folder, ignore=shutil.ignore_patterns(REFERENCE, PROMPTS), dirs_exist_ok=True
+        prompt.path, folder, ignore=shutil.ignore_patterns(*NOT_COPIED), dirs_exist_ok=True
     )
 
 
