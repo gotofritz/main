@@ -9,11 +9,11 @@ clicking instead of typing.
 ## Requirements
 
 ### Requirement: Local server
-`miyagi serve` SHALL start a web server for the instance, bound to `127.0.0.1` only, on port 8765 unless `--port` says otherwise. It SHALL require no login.
+`miyagi serve` SHALL start a web server for the instance, bound to `127.0.0.1` only, on port 7531 unless `--port` says otherwise. It SHALL require no login.
 
 #### Scenario: Serve
 - **WHEN** the user runs `miyagi serve`
-- **THEN** the UI is reachable at `http://127.0.0.1:8765/` from this machine and not from another
+- **THEN** the UI is reachable at `http://127.0.0.1:7531/` from this machine and not from another
 
 #### Scenario: Port taken
 - **WHEN** the port is in use

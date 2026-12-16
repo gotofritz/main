@@ -9,7 +9,7 @@ from miyagi.instance import Instance
 from miyagi.web import create_app
 
 HOST = "127.0.0.1"
-DEFAULT_PORT = 8765
+DEFAULT_PORT = 7531
 
 
 def serve(instance: Instance, *, port: int = DEFAULT_PORT) -> None:

@@ -173,11 +173,11 @@ With a cloud provider, the source and the example katas are sent to it.
 ### Web UI
 
 ```bash
-miyagi serve [--port 8765]
+miyagi serve [--port 7531]
 ```
 
 The same katas, practice controls, log and schedule at
-`http://127.0.0.1:8765/`, with prompts rendered. It listens on this machine
+`http://127.0.0.1:7531/`, with prompts rendered. It listens on this machine
 only and has no login. The active attempt is shown on every page, and a
 notice appears when its timebox is spent.
 
