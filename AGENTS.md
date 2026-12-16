@@ -6,7 +6,7 @@
 - `docs/user-guide.md` — how to use the app
 - The Architecture section below
 - `openspec/specs/` — what the app does today; `openspec/changes/` — what is
-  proposed, applied in order: `add-kata-generation`, `add-kata-hints`
+  proposed, applied in order: `add-prompt-scaffolding`, `add-kata-hints`
   (`add-kata-orchestrator` and `add-step-prompts` are built and archived)
 
 ## Project Rules
@@ -48,10 +48,10 @@ history is SQLite so it can be queried and corrected.
 
 ```
 cli.py, web/       thin: parse input, call a service, render
-services/          the rules: catalogue, sessions, log, schedule, generation, hints
+services/          the rules: catalogue, sessions, log, schedule, scaffold, verify, hints
 instance.py        finding an instance, reading and writing kata files
 store.py           SQLite: connection, append-only migrations, queries
-llm/, sources/     providers (Anthropic, OpenAI-compatible) and source readers
+llm/               providers (Anthropic, OpenAI-compatible)
 clock.py           injected time
 ```
 
@@ -77,7 +77,7 @@ Easy to break, and not obvious from any one file:
 - **Migrations are append-only.** Never edit one; add one.
 - **miyagi never runs the user's work.** The only code it runs is `verify`
   (a kata's references against its own tests, in a scratch folder).
-- **LLM calls only from `generate`, `translate`, `hint` and `llm check`**,
+- **LLM calls only from `prompt complete`, `hint` and `llm check`**,
   and a failing provider never changes state or blocks practice. API keys
   come from the environment only.
 - **The web server binds to `127.0.0.1`** and has no login, by design.

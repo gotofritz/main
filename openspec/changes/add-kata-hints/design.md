@@ -3,7 +3,7 @@
 ## Context
 
 Builds on attempts and the workspace (`add-kata-orchestrator`) and the
-provider layer (`add-kata-generation`). See proposal.md for the why and
+provider layer (`add-prompt-scaffolding`). See proposal.md for the why and
 `specs/kata-hints/spec.md` for the behaviour.
 
 ## Goals / Non-Goals
