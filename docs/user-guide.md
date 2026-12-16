@@ -306,6 +306,22 @@ timeout = 600                     # local models can be slow
 `timeout` is how long miyagi waits for each answer from the LLM;
 `--timeout` on `prompt complete` and `verify` is how long the tests may run.
 
+**Local thinking models are slow.** A model such as Qwen3 reasons before it
+answers, which on a laptop can take minutes per question and push an answer
+past the timeout. Thinking barely helps the brief, the stubs or `PROMPT.md`;
+it helps most with the tests, which must pass with your solution and fail
+with the stubs. So run with thinking off, and if the tests come back wrong,
+ask again for them alone with thinking on (`--tests`). With `mlx_lm.server`,
+thinking is switched off for the whole server:
+
+```bash
+mlx_lm.server --model mlx-community/Qwen3.8-27B-4bit --port 8081 \
+  --chat-template-args '{"enable_thinking": false}'
+```
+
+miyagi asks for up to 32000 tokens per answer, overriding the server's
+`--max-tokens`.
+
 API keys come from environment variables only. `miyagi llm check` sends a
 minimal request to each configured job and tells you what works. With a cloud
 provider, the files listed under step 3 leave your machine.
