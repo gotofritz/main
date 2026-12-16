@@ -60,15 +60,26 @@ An implementation file SHALL have the same path as its reference file and keep i
 - **WHEN** `.reference/pool.py` defines `fetch(url: str) -> bytes` and `fetch_all(urls: list[str]) -> list[bytes]`
 - **THEN** `pool.py` defines both with the same signatures, a `pass` body and a docstring each, and no line of their implementation
 
+### Requirement: Four small requests
+Completion SHALL make four requests in order, each asking for one part, so that each answer is short enough for a slow local model: a **brief** condensed from the full context, then the **implementation stubs**, then the **tests**, then the finished **PROMPT.md**. Each of the last three SHALL hold the brief and only what it needs. Nothing SHALL be written until all four answers are usable.
+
+#### Scenario: Order
+- **WHEN** the user completes a prompt
+- **THEN** the provider is asked for the brief, the stubs, the tests and the `PROMPT.md`, in that order
+
+#### Scenario: A part that cannot be used
+- **WHEN** the tests answer cannot be used, twice
+- **THEN** the system names the tests answer, writes nothing, and exits non-zero
+
 ### Requirement: What the provider sees
-A completion request SHALL hold the kata's title, language and test command; the step's starter files; the `PROMPT.md` and tests of every earlier prompt in the kata; the references of this and earlier prompts; and this prompt's rough notes. It SHALL hold nothing from `work/` or the practice history.
+The brief request SHALL hold the kata's title, language and test command, the step's starter files, every earlier prompt's `PROMPT.md`, files and references, and this prompt's notes and reference. Later requests SHALL hold the brief plus: for stubs, the reference; for tests, the test command, reference and stubs; for `PROMPT.md`, the notes, stubs and tests, never the reference. No request SHALL hold anything from `work/` or the practice history.
 
 #### Scenario: Earlier prompts as context
 - **WHEN** the user completes prompt 2 of a step
-- **THEN** the request holds prompt 1's `PROMPT.md`, tests and reference, and prompt 2's notes and reference
+- **THEN** the brief request holds prompt 1's `PROMPT.md`, tests and reference, and prompt 2's notes and reference, and the later requests hold none of prompt 1
 
 ### Requirement: Completed prompts are checked
-After writing, the system SHALL verify the prompt as `miyagi verify` does, and SHALL also run its tests with the prompt's implementation files instead of its reference (earlier prompts' references in place). It SHALL report a failure with the test output, and SHALL warn when the tests pass without the reference, since they then check nothing new. When the tests fail with the reference, it SHALL ask the provider once more with the failure output before reporting.
+After writing, the system SHALL verify the prompt as `miyagi verify` does, and SHALL also run its tests with the prompt's implementation files instead of its reference (earlier prompts' references in place). It SHALL report a failure with the test output, and SHALL warn when the tests pass without the reference, since they then check nothing new. When the tests fail with the reference, it SHALL repeat the tests request once with the failure output before reporting.
 
 #### Scenario: Tests pass only with the solution
 - **WHEN** the returned tests pass with the reference and fail with the implementation files

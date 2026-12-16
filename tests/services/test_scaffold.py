@@ -119,11 +119,19 @@ def test_find_step_from_inside_a_step_folder(ctx: Ctx, concurrency: Path) -> Non
 
 
 NOTES = "- print done\n- one line, nothing else\n"
-GOOD: dict[str, object] = {
-    "prompt": "# Pool\n\nWrite `pool.sh`: it prints `done`.\n",
-    "tests": [{"path": "test.sh", "contents": "sh pool.sh | grep -qx done\n"}],
-    "implementation": [{"path": "pool.sh", "contents": "# print the word done\n"}],
+STUB: dict[str, object] = {"implementation": [{"path": "pool.sh", "contents": "# print done\n"}]}
+TESTS: dict[str, object] = {
+    "tests": [{"path": "test.sh", "contents": "sh pool.sh | grep -qx done\n"}]
 }
+PROMPT: dict[str, object] = {"prompt": "# Pool\n\nWrite `pool.sh`: it prints `done`.\n"}
+BROKEN: dict[str, object] = {"tests": [{"path": "test.sh", "contents": "echo boom; exit 1\n"}]}
+BRIEF: dict[str, object] = {"brief": "Prompt pool: pool.sh prints done. Tests are sh scripts."}
+GOOD: list[dict[str, object] | Exception] = [
+    BRIEF,
+    STUB,
+    TESTS,
+    PROMPT,
+]  # one answer per call: brief, stubs, tests, PROMPT.md
 
 
 @pytest.fixture
@@ -142,33 +150,43 @@ def shell(make_kata: MakeKata) -> Path:
 
 
 def test_complete_writes_tests_prompt_and_stub_and_keeps_the_notes(ctx: Ctx, shell: Path) -> None:
-    """The answer is written, the notes are kept, and the tests need the solution."""
-    fake = FakeProvider([GOOD])
+    """Four requests: a brief, then stubs, tests and PROMPT.md; the notes are kept."""
+    fake = FakeProvider(list(GOOD))
 
     done = complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
 
-    assert (shell / "PROMPT.md").read_text() == GOOD["prompt"]
+    assert (shell / "PROMPT.md").read_text() == PROMPT["prompt"]
     assert (shell / "test.sh").read_text() == "sh pool.sh | grep -qx done\n"
-    assert (shell / "pool.sh").read_text() == "# print the word done\n"
+    assert (shell / "pool.sh").read_text() == "# print done\n"
     assert (shell / ".reference/NOTES.md").read_text() == NOTES
-    assert (shell / ".reference/pool.sh").read_text() == "echo done\n"
     assert done.written == ["PROMPT.md", "test.sh", "pool.sh"]
     assert (done.passed, done.vacuous, done.retried) == (True, False, False)
-    [call] = fake.calls
-    request = call.messages[0]["content"]
-    for part in (NOTES, "echo done", "sh test.sh", "bash", "pool.sh"):
-        assert part in request
-    assert "pool.sh" in call.system or "implementation" in call.system
+    brief, stub, tests, prompt = (call.messages[0]["content"] for call in fake.calls)
+    assert [call.schema["required"] for call in fake.calls] == [
+        ["brief"],
+        ["implementation"],
+        ["tests"],
+        ["prompt"],
+    ]
+    for part in (NOTES, "echo done", "bash", "sh test.sh"):
+        assert part in brief
+    for part in ("Tests are sh scripts", "echo done"):
+        assert part in stub
+    for part in ("Tests are sh scripts", "echo done", "sh test.sh", "# print done"):
+        assert part in tests
+    for part in ("Tests are sh scripts", NOTES, "grep -qx done", "# print done"):
+        assert part in prompt
+    assert "echo done" not in prompt  # the solution never reaches the PROMPT.md request
 
 
 def test_run_again_reads_the_kept_notes(ctx: Ctx, shell: Path) -> None:
     """A second run sends the notes, not its own finished PROMPT.md."""
-    fake = FakeProvider([GOOD, GOOD])
+    fake = FakeProvider(GOOD * 2)
     complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
 
     complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
 
-    request = fake.calls[1].messages[0]["content"]
+    request = fake.calls[4].messages[0]["content"]
     assert NOTES in request
     assert "Write `pool.sh`" not in request
     assert (shell / ".reference/NOTES.md").read_text() == NOTES
@@ -189,31 +207,33 @@ def test_placeholders_left_call_no_provider(ctx: Ctx, concurrency: Path) -> None
 
 def test_tests_that_pass_without_the_solution_are_flagged(ctx: Ctx, shell: Path) -> None:
     """A stub that already does the work: the files stay, with a warning."""
-    lazy = {**GOOD, "implementation": [{"path": "pool.sh", "contents": "echo done\n"}]}
+    lazy: dict[str, object] = {"implementation": [{"path": "pool.sh", "contents": "echo done\n"}]}
 
-    done = complete_prompt(ctx, "sh/pool", 1, 1, provider=FakeProvider([lazy]), timeout_s=30)
+    done = complete_prompt(
+        ctx, "sh/pool", 1, 1, provider=FakeProvider([BRIEF, lazy, TESTS, PROMPT]), timeout_s=30
+    )
 
     assert (done.passed, done.vacuous) == (True, True)
 
 
 def test_failing_tests_get_one_retry_with_the_output(ctx: Ctx, shell: Path) -> None:
-    """Tests that fail with the reference are sent back once, with what the run printed."""
-    broken = {**GOOD, "tests": [{"path": "test.sh", "contents": "echo boom; exit 1\n"}]}
-    fake = FakeProvider([broken, GOOD])
+    """Tests that fail with the reference go back once, with what the run printed; only tests."""
+    fake = FakeProvider([BRIEF, STUB, BROKEN, PROMPT, TESTS])
 
     done = complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
 
     assert (done.passed, done.retried) == (True, True)
-    assert "boom" in fake.calls[1].messages[-1]["content"]
+    assert len(fake.calls) == 5
+    assert fake.calls[4].schema["required"] == ["tests"]
+    assert "boom" in fake.calls[4].messages[-1]["content"]
+    assert (shell / "test.sh").read_text() == "sh pool.sh | grep -qx done\n"
 
 
 def test_tests_that_fail_twice_are_kept_and_reported(ctx: Ctx, shell: Path) -> None:
     """After the retry, the last files stay and the output is reported."""
-    broken = {**GOOD, "tests": [{"path": "test.sh", "contents": "echo boom; exit 1\n"}]}
+    fake = FakeProvider([BRIEF, STUB, BROKEN, PROMPT, BROKEN])
 
-    done = complete_prompt(
-        ctx, "sh/pool", 1, 1, provider=FakeProvider([broken, broken]), timeout_s=30
-    )
+    done = complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
 
     assert not done.passed
     assert "boom" in done.output
@@ -221,35 +241,42 @@ def test_tests_that_fail_twice_are_kept_and_reported(ctx: Ctx, shell: Path) -> N
 
 
 @pytest.mark.parametrize(
-    ("change", "problem"),
+    ("before", "bad", "problem"),
     [
-        ({"tests": [{"path": "../escape.sh", "contents": ""}]}, "inside the prompt folder"),
-        ({"tests": [{"path": "/abs.sh", "contents": ""}]}, "inside the prompt folder"),
-        ({"tests": [{"path": ".reference/x.sh", "contents": ""}]}, ".reference"),
-        ({"tests": [{"path": "PROMPT.md", "contents": ""}]}, "PROMPT.md"),
-        ({"implementation": [{"path": "other.sh", "contents": ""}]}, "no reference file"),
-        ({"prompt": 3}, "prompt"),
+        ([BRIEF, STUB], {"tests": [{"path": "../escape.sh", "contents": ""}]}, "inside the prompt"),
+        (
+            [BRIEF, STUB],
+            {"tests": [{"path": "/abs.sh", "contents": ""}]},
+            "inside the prompt folder",
+        ),
+        ([BRIEF, STUB], {"tests": [{"path": ".reference/x.sh", "contents": ""}]}, ".reference"),
+        ([BRIEF, STUB], {"tests": [{"path": "PROMPT.md", "contents": ""}]}, "PROMPT.md"),
+        ([BRIEF, STUB], {"tests": [{"path": "pool.sh", "contents": ""}]}, "reference file's name"),
+        ([BRIEF], {"implementation": [{"path": "other.sh", "contents": ""}]}, "no reference file"),
+        ([BRIEF], {"implementation": "x"}, "implementation must be a list"),
+        ([BRIEF, STUB, TESTS], {"prompt": 3}, "prompt"),
+        ([], {"brief": 3}, "brief"),
     ],
 )
 def test_unusable_answers_change_nothing(
-    ctx: Ctx, shell: Path, change: dict[str, object], problem: str
+    ctx: Ctx, shell: Path, before: list[dict[str, object]], bad: dict[str, object], problem: str
 ) -> None:
     """A bad path or shape gets one retry, then a one-line error, and nothing is written."""
-    bad = {**GOOD, **change}
-    fake = FakeProvider([bad, bad])
+    fake = FakeProvider([*before, bad, bad])
 
     with pytest.raises(MiyagiError, match=problem):
         complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
 
-    assert len(fake.calls) == 2
+    assert len(fake.calls) == len(before) + 2
     assert (shell / "PROMPT.md").read_text() == NOTES
     assert not (shell / ".reference/NOTES.md").exists()
     assert not (shell / "test.sh").exists()
+    assert not (shell / "pool.sh").exists()
 
 
 def test_an_answer_that_is_not_json_is_retried(ctx: Ctx, shell: Path) -> None:
     """An unusable answer from the provider counts like a bad shape."""
-    fake = FakeProvider([UnusableAnswerError("the answer is not JSON", raw="nope"), GOOD])
+    fake = FakeProvider([UnusableAnswerError("the answer is not JSON", raw="nope"), *GOOD])
 
     done = complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
 
@@ -257,16 +284,24 @@ def test_an_answer_that_is_not_json_is_retried(ctx: Ctx, shell: Path) -> None:
     assert fake.calls[1].messages[1] == {"role": "assistant", "content": "nope"}
 
 
-def test_earlier_prompts_are_context(ctx: Ctx, concurrency: Path) -> None:
-    """Prompt 2's request holds prompt 1's PROMPT.md, tests and reference."""
+def test_earlier_prompts_reach_the_brief_only(ctx: Ctx, concurrency: Path) -> None:
+    """Prompt 1's PROMPT.md, tests and reference reach the brief request only."""
     prompt = add_prompt(ctx, "python/concurrency", 1, "thread-local")
     (prompt.path / "PROMPT.md").write_text("- notes for two\n")
     (prompt.path / ".reference/thread_local.py").write_text("LOCAL = 1\n")
-    fake = FakeProvider([UnusableAnswerError("x", raw=""), UnusableAnswerError("x", raw="")])
+    stub: dict[str, object] = {
+        "implementation": [{"path": "thread_local.py", "contents": "LOCAL = 0\n"}]
+    }
+    unusable = UnusableAnswerError("x", raw="")
+    fake = FakeProvider([BRIEF, stub, unusable, unusable])
 
     with pytest.raises(MiyagiError):
         complete_prompt(ctx, "python/concurrency", 1, 2, provider=fake, timeout_s=30)
 
-    request = fake.calls[0].messages[0]["content"]
+    brief, _, tests = (call.messages[0]["content"] for call in fake.calls[:3])
     for part in ("# pool", "test_1.py", "# after pool", "- notes for two", "LOCAL = 1"):
-        assert part in request
+        assert part in brief
+    for part in ("LOCAL = 1", "LOCAL = 0"):
+        assert part in tests
+    for part in ("# pool", "test_1.py", "# after pool"):
+        assert part not in tests

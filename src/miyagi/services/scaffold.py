@@ -1,11 +1,14 @@
 """Prompt scaffolding: placeholder prompts, and completing a prompt with an LLM.
 
 The author writes a prompt's reference solution and rough notes; `complete`
-asks the `complete` provider for tests, a finished PROMPT.md and stubs of the
-reference, writes them, and checks them against the reference.
+asks the `complete` provider, in four small requests, for a brief of the
+context, stubs of the reference, tests and a finished PROMPT.md, writes them,
+and checks them against the reference. Small requests keep slow local models
+inside their timeout.
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -43,8 +46,8 @@ LANGUAGES = {
 PLAIN = (".txt", "#")
 NOTES = "NOTES.md"
 PEP_723 = "# /// script\n# dependencies = []\n# ///\n\n"
-PROMPT_VERSION = "complete-v1"
-SYSTEM = Path(__file__).parent.parent / "prompts" / f"{PROMPT_VERSION}.md"
+PROMPT_VERSION = "v1"
+PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
 ATTEMPTS = 2
 FILES_SCHEMA = {
     "type": "array",
@@ -55,15 +58,23 @@ FILES_SCHEMA = {
         "additionalProperties": False,
     },
 }
-ANSWER_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "prompt": {"type": "string"},
-        "tests": FILES_SCHEMA,
-        "implementation": FILES_SCHEMA,
-    },
-    "required": ["prompt", "tests", "implementation"],
-    "additionalProperties": False,
+
+
+def _schema(key: str, value: Mapping[str, object]) -> Mapping[str, object]:
+    return {
+        "type": "object",
+        "properties": {key: value},
+        "required": [key],
+        "additionalProperties": False,
+    }
+
+
+# The four requests, in order, by the one key each answer holds.
+SCHEMAS = {
+    "brief": _schema("brief", {"type": "string"}),
+    "implementation": _schema("implementation", FILES_SCHEMA),
+    "tests": _schema("tests", FILES_SCHEMA),
+    "prompt": _schema("prompt", {"type": "string"}),
 }
 
 
@@ -163,7 +174,7 @@ def complete_prompt(
     provider: Provider,
     timeout_s: float,
 ) -> Completed:
-    """Ask for tests, a finished PROMPT.md and stubs; write them and check them."""
+    """Ask for a brief, stubs, tests and a finished PROMPT.md; write them and check them."""
     kata = ctx.kata(address)
     step, prompt = _locate(kata, step_index, prompt_index)
     kept = prompt.path / REFERENCE / NOTES
@@ -173,45 +184,84 @@ def complete_prompt(
         raise MiyagiError(f"{prompt.path / 'PROMPT.md'}: PROMPT.md is still the placeholder")
     if all(text == placeholder_reference(kata.language) for _, text in references):
         raise MiyagiError(f"{prompt.path / REFERENCE}: the reference is still the placeholder")
-    messages: list[Message] = [
-        {"role": "user", "content": _request(kata, step, prompt, notes, references)}
+    names = {name for name, _ in references}
+    solution = "".join(f"Reference solution `{n}`:\n\n{_fence(t)}\n" for n, t in references)
+    brief = str(
+        _ask(provider, "brief", [_user(_context(kata, step, prompt, notes, references))], names)[
+            "brief"
+        ]
+    )
+    head = f"## Brief\n\n{brief}\n\n"
+    stubs = _ask(provider, "implementation", [_user(head + solution)], names)
+    stub_text = _named(stubs["implementation"], "Stub")
+    tests_request = [
+        _user(
+            f"{head}Test command, run in the prompt folder: `{kata.test_command}`\n\n{solution}{stub_text}"
+        )
     ]
-    system = SYSTEM.read_text()
-    problems: list[str] = []
-    for attempt in range(ATTEMPTS):
-        try:
-            answer = provider.complete(system=system, messages=messages, schema=ANSWER_SCHEMA)
-            raw = json.dumps(answer, indent=2)
-            problems = _problems(answer, {name for name, _ in references})
-        except UnusableAnswerError as error:
-            raw, problems = error.raw, [str(error)]
-        if problems:
-            feedback = "That answer could not be used:\n" + "".join(f"- {p}\n" for p in problems)
-            messages = [*messages, {"role": "assistant", "content": raw}, _user(feedback)]
-            continue
-        if not kept.exists():
-            kept.write_text(notes)
-        written = _write(prompt.path, answer)
-        current = _reload(ctx, address, step_index, prompt_index)
-        result = run_prompt(kata, step, current, timeout_s=timeout_s)
-        if result.passed or attempt == ATTEMPTS - 1:
-            stubs = run_prompt(kata, step, current, timeout_s=timeout_s, with_reference=False)
-            return Completed(
-                prompt=current,
-                written=written,
-                passed=result.passed,
-                vacuous=result.passed and stubs.passed,
-                output=result.output,
-                retried=attempt > 0,
+    tests = _ask(provider, "tests", tests_request, names)
+    finished = _ask(
+        provider,
+        "prompt",
+        [
+            _user(
+                f"{head}The author's notes:\n\n{_fence(notes)}\n{stub_text}{_named(tests['tests'], 'Test')}"
             )
+        ],
+        names,
+    )
+    if not kept.exists():
+        kept.write_text(notes)
+    written = _write(prompt.path, {**finished, **tests, **stubs})
+    current = _reload(ctx, address, step_index, prompt_index)
+    result = run_prompt(kata, step, current, timeout_s=timeout_s)
+    retried = not result.passed
+    if retried:
         feedback = (
             "The tests fail with the reference solution. The test run printed:\n\n"
-            f"{result.output}\nAnswer again with all three parts, fixing the tests."
+            f"{result.output}\nAnswer again with the tests fixed."
         )
+        again = [
+            *tests_request,
+            {"role": "assistant", "content": json.dumps(tests)},
+            _user(feedback),
+        ]
+        tests = _ask(provider, "tests", again, names)
+        _write(prompt.path, tests)
+        current = _reload(ctx, address, step_index, prompt_index)
+        result = run_prompt(kata, step, current, timeout_s=timeout_s)
+    with_stubs = run_prompt(kata, step, current, timeout_s=timeout_s, with_reference=False)
+    return Completed(
+        prompt=current,
+        written=written,
+        passed=result.passed,
+        vacuous=result.passed and with_stubs.passed,
+        output=result.output,
+        retried=retried,
+    )
+
+
+def _ask(
+    provider: Provider, key: str, messages: list[Message], references: set[str]
+) -> dict[str, object]:
+    """One request for `key`, with one retry on an answer that cannot be used."""
+    system = (PROMPTS_DIR / f"complete-{key}-{PROMPT_VERSION}.md").read_text()
+    problems: list[str] = []
+    for _ in range(ATTEMPTS):
+        try:
+            answer = provider.complete(system=system, messages=messages, schema=SCHEMAS[key])
+            raw = json.dumps(answer, indent=2)
+            problems = _problems(answer, key, references)
+        except UnusableAnswerError as error:
+            raw, problems = error.raw, [str(error)]
+        if not problems:
+            return {key: answer[key]}  # anything else the model added is dropped
+        feedback = "That answer could not be used:\n" + "".join(f"- {p}\n" for p in problems)
         messages = [*messages, {"role": "assistant", "content": raw}, _user(feedback)]
     more = f" (and {len(problems) - 1} more)" if len(problems) > 1 else ""
     raise MiyagiError(
-        f"the {provider.label} answer could not be used: {problems[0]}{more}; nothing was written"
+        f"the {provider.label} {key} answer could not be used: {problems[0]}{more}; "
+        "nothing was written"
     )
 
 
@@ -232,10 +282,10 @@ def _user(content: str) -> Message:
     return {"role": "user", "content": content}
 
 
-def _request(
+def _context(
     kata: Kata, step: Step, prompt: Prompt, notes: str, references: list[tuple[str, str]]
 ) -> str:
-    """Everything the provider sees: the kata, earlier prompts, this prompt's notes and solution."""
+    """Everything the brief is made from: the kata, earlier prompts, this prompt's notes and solution."""
     parts = [
         (
             f"# Kata: {kata.title}\n\nLanguage: {kata.language or 'unknown'}\n"
@@ -265,6 +315,12 @@ def _request(
     return "\n".join(parts)
 
 
+def _named(files: object, label: str) -> str:
+    """Answered files as `label` blocks, for the next request."""
+    assert isinstance(files, list)  # checked by _problems
+    return "".join(f"{label} `{f['path']}`:\n\n{_fence(f['contents'])}\n" for f in files)
+
+
 def _files(folder: Path, names: list[str]) -> str:
     return "".join(
         f"`{name}`:\n\n{_fence((folder / name).read_text(errors='replace'))}\n" for name in names
@@ -275,41 +331,45 @@ def _fence(text: str) -> str:
     return f"~~~~\n{text.rstrip()}\n~~~~\n"
 
 
-def _problems(answer: object, references: set[str]) -> list[str]:
-    """What is wrong with an answer, before anything is written."""
+def _problems(answer: object, key: str, references: set[str]) -> list[str]:
+    """What is wrong with an answer for `key`, before anything is written."""
     if not isinstance(answer, dict):
         return ["the answer is not a JSON object"]
-    problems = [] if isinstance(answer.get("prompt"), str) else ["prompt must be a string"]
-    for key in ("tests", "implementation"):
-        files = answer.get(key)
-        if not isinstance(files, list) or not all(
-            isinstance(f, dict)
-            and isinstance(f.get("path"), str)
-            and isinstance(f.get("contents"), str)
-            for f in files
-        ):
-            problems.append(f"{key} must be a list of {{path, contents}}")
-            continue
-        for f in files:
-            path = PurePosixPath(f["path"])
-            if path.is_absolute() or ".." in path.parts or not path.parts:
-                problems.append(f"{f['path']}: paths must stay inside the prompt folder")
-            elif path.parts[0] == REFERENCE:
-                problems.append(f"{f['path']}: nothing may be written under .reference/")
-            elif str(path) == "PROMPT.md":
-                problems.append("PROMPT.md goes in `prompt`, not in a file list")
-            elif key == "implementation" and str(path) not in references:
-                problems.append(f"{f['path']}: no reference file has this path")
-            elif key == "tests" and str(path) in references:
-                problems.append(f"{f['path']}: a test may not take a reference file's name")
+    if key in ("brief", "prompt"):
+        return [] if isinstance(answer.get(key), str) else [f"{key} must be a string"]
+    files = answer.get(key)
+    if not isinstance(files, list) or not all(
+        isinstance(f, dict)
+        and isinstance(f.get("path"), str)
+        and isinstance(f.get("contents"), str)
+        for f in files
+    ):
+        return [f"{key} must be a list of {{path, contents}}"]
+    problems = []
+    for f in files:
+        path = PurePosixPath(f["path"])
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            problems.append(f"{f['path']}: paths must stay inside the prompt folder")
+        elif path.parts[0] == REFERENCE:
+            problems.append(f"{f['path']}: nothing may be written under .reference/")
+        elif str(path) == "PROMPT.md":
+            problems.append("PROMPT.md goes in `prompt`, not in a file list")
+        elif key == "implementation" and str(path) not in references:
+            problems.append(f"{f['path']}: no reference file has this path")
+        elif key == "tests" and str(path) in references:
+            problems.append(f"{f['path']}: a test may not take a reference file's name")
     return problems
 
 
 def _write(folder: Path, answer: dict[str, object]) -> list[str]:
-    """Write PROMPT.md, the tests and the stubs; the names written, in that order."""
-    (folder / "PROMPT.md").write_text(str(answer["prompt"]))
-    written = ["PROMPT.md"]
+    """Write whichever of PROMPT.md, tests and stubs `answer` holds; the names, in that order."""
+    written = []
+    if "prompt" in answer:
+        (folder / "PROMPT.md").write_text(str(answer["prompt"]))
+        written.append("PROMPT.md")
     for key in ("tests", "implementation"):
+        if key not in answer:
+            continue
         files = answer[key]
         assert isinstance(files, list)  # checked by _problems
         for f in files:

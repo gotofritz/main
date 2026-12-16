@@ -86,16 +86,19 @@ implementation file named after the slug (`thread_local.py`) and the same
 name under `.reference/`. Each prompt has its own files; if one builds on an
 earlier prompt's code, copy that code into its reference yourself.
 
-`prompt complete` refuses while the placeholders are unchanged. It sends the
-kata's title, language and test command, the step's starter files, every
-earlier prompt (its `PROMPT.md`, tests and reference) and this prompt's notes
-and reference to the `complete` provider, and writes back the tests, the
-finished `PROMPT.md` and a stub of each reference file: the same functions and
-signatures, empty bodies, and a comment saying what each should do. Your notes
+`prompt complete` refuses while the placeholders are unchanged. It asks the
+`complete` provider four small questions in turn, so a slow local model stays
+within its timeout: a brief condensed from the kata's title, language and test
+command, the step's starter files, every earlier prompt (its `PROMPT.md`,
+tests and reference) and this prompt's notes and reference; then, from the
+brief, a stub of each reference file (the same functions and signatures, empty
+bodies, a comment saying what each should do); then the tests; then the
+finished `PROMPT.md`, which never sees the reference. Your notes
 are kept in `.reference/NOTES.md`; running `complete` again starts from them.
 
 Then it checks the result in a scratch folder: the tests must pass with your
-reference (if not, the model gets one retry with the test output) and should
+reference (if not, the model gets one more try at the tests, with the test
+output) and should
 fail with the stubs (if not, you get a warning: the tests do not need the
 solution). `verify` and these checks are the only times miyagi runs code: the
 kata's own tests against its own references, never your practice work.

@@ -224,9 +224,19 @@ miyagi prompt complete python/concurrency 1 2
 miyagi prompt complete 2
 ```
 
-miyagi sends the LLM your notes and solution, the kata's title, language and
-test command, the step's starter files, and every earlier prompt of the kata.
-It writes back, in the prompt folder:
+miyagi asks the LLM four short questions in turn, so a slow local model can
+answer each within its timeout:
+
+1. a **brief**: from your notes and solution, the kata's title, language and
+   test command, the step's starter files and every earlier prompt of the
+   kata, a short summary that the next three work from;
+2. the **stubs**, from the brief and your solution;
+3. the **tests**, from the brief, your solution and the stubs;
+4. the **finished `PROMPT.md`**, from the brief, your notes, the stubs and the
+   tests. It never sees your solution.
+
+Nothing is written until all four answers are usable. It writes, in the
+prompt folder:
 
 - **tests** that check what your notes ask for;
 - a **finished `PROMPT.md`** written from your notes;
@@ -242,7 +252,7 @@ the placeholders are unchanged.
 Then miyagi runs the tests in a scratch folder, twice:
 
 - **with your solution**: they must pass. If they do not, the LLM gets one
-  more try with the test output; if that fails too, the files stay and the
+  more try at the tests with the test output; if that fails too, the files stay and the
   output is shown, and the command exits non-zero.
 - **with the stub**: they should fail. If they pass, you get a warning: the
   tests do not need the solution, so they check nothing new.
@@ -282,7 +292,11 @@ API, such as `mlx_lm.server` on Apple silicon, Ollama or LM Studio:
 kind = "openai-compatible"
 model = "mlx-community/Qwen3-8B-4bit"
 base_url = "http://127.0.0.1:8080/v1"
+timeout = 600                     # local models can be slow
 ```
+
+`timeout` is how long miyagi waits for each answer from the LLM;
+`--timeout` on `prompt complete` and `verify` is how long the tests may run.
 
 API keys come from environment variables only. `miyagi llm check` sends a
 minimal request to each configured job and tells you what works. With a cloud

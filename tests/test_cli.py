@@ -467,7 +467,8 @@ def test_prompt_add_and_complete(
     workers = step / "prompts/02-workers"
     (workers / "PROMPT.md").write_text("- print done\n")
     (workers / ".reference/workers.sh").write_text("echo done\n")
-    answer = {
+    answer = {  # every request gets all four parts; each takes the one it asked for
+        "brief": "workers.sh prints done",
         "prompt": "# Workers\n\nPrint `done`.\n",
         "tests": [{"path": "test.sh", "contents": "sh workers.sh | grep -qx done\n"}],
         "implementation": [{"path": "workers.sh", "contents": "# print done\n"}],

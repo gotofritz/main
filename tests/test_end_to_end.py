@@ -129,7 +129,8 @@ def test_author_two_prompts_then_practise(
     root = tmp_path / "my-katas"
 
     def answer_for(slug: str) -> dict[str, object]:
-        return {
+        return {  # every request gets all four parts; each takes the one it asked for
+            "brief": f"- print {slug}",
             "prompt": f"# {slug}\n\nPrint `{slug}`.\n",
             "tests": [{"path": f"test_{slug}.sh", "contents": f"sh {slug}.sh | grep -qx {slug}\n"}],
             "implementation": [{"path": f"{slug}.sh", "contents": f"# print {slug}\n"}],
