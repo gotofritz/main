@@ -58,14 +58,25 @@ An implementation file SHALL have the same path as its reference file and keep i
 
 #### Scenario: Stubs from the reference
 - **WHEN** `.reference/pool.py` defines `fetch(url: str) -> bytes` and `fetch_all(urls: list[str]) -> list[bytes]`
-- **THEN** `pool.py` defines both with the same signatures, a `pass` body and a docstring each, and no line of their implementation
+- **THEN** `pool.py` defines both with the same signatures, a `pass` body each, and no line of their implementation
+
+### Requirement: Python stubs without an LLM
+When the kata's language is Python and every reference file is Python that parses, the system SHALL build the stubs itself from the syntax tree, with no stubs request: each function, class and method keeps its decorators, signature and docstring, and its body becomes `pass`; imports, a leading PEP 723 block, and module-level names that an annotation, default or base uses SHALL stay, and everything else SHALL go. Otherwise the stubs request SHALL be made.
+
+#### Scenario: Python reference
+- **WHEN** a Python prompt's reference defines `def f(x: int) -> int` with a docstring
+- **THEN** the provider is asked only for the brief, the tests and the `PROMPT.md`, and the stub holds `f` with its signature, its docstring and `pass`
+
+#### Scenario: Reference that does not parse
+- **WHEN** a Python prompt's reference has a syntax error
+- **THEN** the stubs request is made as for any other language
 
 ### Requirement: Four small requests
 Completion SHALL make four requests in order, each asking for one part, so that each answer is short enough for a slow local model: a **brief** condensed from the full context, then the **implementation stubs**, then the **tests**, then the finished **PROMPT.md**. Each of the last three SHALL hold the brief and only what it needs. Nothing SHALL be written until all four answers are usable.
 
 #### Scenario: Order
 - **WHEN** the user completes a prompt
-- **THEN** the provider is asked for the brief, the stubs, the tests and the `PROMPT.md`, in that order
+- **THEN** the provider is asked for the brief, the stubs (unless built without an LLM), the tests and the `PROMPT.md`, in that order
 
 #### Scenario: A part that cannot be used
 - **WHEN** the tests answer cannot be used, twice

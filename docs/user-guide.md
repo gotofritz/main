@@ -230,7 +230,10 @@ answer each within its timeout:
 1. a **brief**: from your notes and solution, the kata's title, language and
    test command, the step's starter files and every earlier prompt of the
    kata, a short summary that the next three work from;
-2. the **stubs**, from the brief and your solution;
+2. the **stubs**, from the brief and your solution. For Python, miyagi
+   builds them itself from your solution's syntax tree, with no question:
+   your signatures and docstrings stay, bodies become `pass`. A docstring on
+   each function of your solution is what tells the practiser what it is for;
 3. the **tests**, from the brief, your solution and the stubs;
 4. the **finished `PROMPT.md`**, from the brief, your notes, the stubs and the
    tests. It never sees your solution.

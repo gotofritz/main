@@ -26,6 +26,7 @@ from miyagi.instance import (
 )
 from miyagi.llm.provider import Message, Provider, UnusableAnswerError
 from miyagi.services import Ctx
+from miyagi.services.stubs import python_stub
 from miyagi.services.verify import run_prompt
 
 # Extension and line-comment marker per language; anything else is `.txt`.
@@ -192,7 +193,9 @@ def complete_prompt(
         ]
     )
     head = f"## Brief\n\n{brief}\n\n"
-    stubs = _ask(provider, "implementation", [_user(head + solution)], names)
+    stubs = _python_stubs(kata, references) or _ask(
+        provider, "implementation", [_user(head + solution)], names
+    )
     stub_text = _named(stubs["implementation"], "Stub")
     tests_request = [
         _user(
@@ -239,6 +242,18 @@ def complete_prompt(
         output=result.output,
         retried=retried,
     )
+
+
+def _python_stubs(kata: Kata, references: list[tuple[str, str]]) -> dict[str, object] | None:
+    """Stubs built with `ast` when every reference file is Python that parses; else None."""
+    if kata.language.lower() != "python":
+        return None
+    files = [{"path": name, "contents": python_stub(text)} for name, text in references]
+    if not all(name.endswith(".py") for name, _ in references) or any(
+        f["contents"] is None for f in files
+    ):
+        return None
+    return {"implementation": files}
 
 
 def _ask(

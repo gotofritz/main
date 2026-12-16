@@ -92,7 +92,8 @@ within its timeout: a brief condensed from the kata's title, language and test
 command, the step's starter files, every earlier prompt (its `PROMPT.md`,
 tests and reference) and this prompt's notes and reference; then, from the
 brief, a stub of each reference file (the same functions and signatures, empty
-bodies, a comment saying what each should do); then the tests; then the
+bodies, a comment saying what each should do; for Python miyagi builds these
+itself with `ast`, keeping your docstrings, and skips the question); then the tests; then the
 finished `PROMPT.md`, which never sees the reference. Your notes
 are kept in `.reference/NOTES.md`; running `complete` again starts from them.
 

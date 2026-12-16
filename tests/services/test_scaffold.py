@@ -17,6 +17,7 @@ from miyagi.services.scaffold import (
     placeholder_prompt,
     placeholder_reference,
 )
+from miyagi.services.stubs import python_stub
 
 MakeKata = Callable[..., Path]
 MakePrompts = Callable[..., list[Path]]
@@ -179,6 +180,27 @@ def test_complete_writes_tests_prompt_and_stub_and_keeps_the_notes(ctx: Ctx, she
     assert "echo done" not in prompt  # the solution never reaches the PROMPT.md request
 
 
+def test_python_stubs_come_from_the_reference_not_the_llm(ctx: Ctx, concurrency: Path) -> None:
+    """A Python kata asks only for the brief, tests and PROMPT.md; stubs are built with ast."""
+    toml = concurrency / "kata.toml"
+    toml.write_text(toml.read_text().replace('"pytest"', '"true"'))
+    prompt = add_prompt(ctx, "python/concurrency", 1, "thread-local")
+    (prompt.path / "PROMPT.md").write_text("- notes\n")
+    reference = 'def f(x: int) -> int:\n    """Twice x."""\n    return 2 * x\n'
+    (prompt.path / ".reference/thread_local.py").write_text(reference)
+    tests: dict[str, object] = {"tests": [{"path": "test_tl.py", "contents": "# test\n"}]}
+    fake = FakeProvider([BRIEF, tests, PROMPT])
+
+    complete_prompt(ctx, "python/concurrency", 1, 2, provider=fake, timeout_s=30)
+
+    assert [call.schema["required"] for call in fake.calls] == [["brief"], ["tests"], ["prompt"]]
+    assert (prompt.path / "thread_local.py").read_text() == python_stub(reference)
+    assert (
+        'def f(x: int) -> int:\n    """Twice x."""\n    pass'
+        in fake.calls[1].messages[0]["content"]
+    )
+
+
 def test_run_again_reads_the_kept_notes(ctx: Ctx, shell: Path) -> None:
     """A second run sends the notes, not its own finished PROMPT.md."""
     fake = FakeProvider(GOOD * 2)
@@ -289,19 +311,15 @@ def test_earlier_prompts_reach_the_brief_only(ctx: Ctx, concurrency: Path) -> No
     prompt = add_prompt(ctx, "python/concurrency", 1, "thread-local")
     (prompt.path / "PROMPT.md").write_text("- notes for two\n")
     (prompt.path / ".reference/thread_local.py").write_text("LOCAL = 1\n")
-    stub: dict[str, object] = {
-        "implementation": [{"path": "thread_local.py", "contents": "LOCAL = 0\n"}]
-    }
     unusable = UnusableAnswerError("x", raw="")
-    fake = FakeProvider([BRIEF, stub, unusable, unusable])
+    fake = FakeProvider([BRIEF, unusable, unusable])  # Python: no stubs request
 
     with pytest.raises(MiyagiError):
         complete_prompt(ctx, "python/concurrency", 1, 2, provider=fake, timeout_s=30)
 
-    brief, _, tests = (call.messages[0]["content"] for call in fake.calls[:3])
+    brief, tests = (call.messages[0]["content"] for call in fake.calls[:2])
     for part in ("# pool", "test_1.py", "# after pool", "- notes for two", "LOCAL = 1"):
         assert part in brief
-    for part in ("LOCAL = 1", "LOCAL = 0"):
-        assert part in tests
+    assert "LOCAL = 1" in tests
     for part in ("# pool", "test_1.py", "# after pool"):
         assert part not in tests
