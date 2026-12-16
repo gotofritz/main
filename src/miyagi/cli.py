@@ -18,6 +18,7 @@ from miyagi.services.verify import verify
 if TYPE_CHECKING:
     import httpx2
 from miyagi.services.catalogue import KataView
+from miyagi.services.scaffold import add_prompt, complete_prompt, find_step
 from miyagi.services.sessions import AttemptView
 
 LOG_ACTIONS = ("add", "edit", "rm")
@@ -163,6 +164,14 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("skillset", nargs="?")
     p.add_argument("-n", type=int, default=5, dest="count")
 
+    p = command("prompt", "add a prompt with placeholders, or complete one with an LLM")
+    prompts = p.add_subparsers(dest="action", metavar="<action>", required=True)
+    s = prompts.add_parser("add", help="add a prompt: [<kata> <step>] <slug>")
+    s.add_argument("where", nargs="+", metavar="[<kata> <step>] <slug>")
+    s.add_argument("--at", type=int, help="position in the step, default the end")
+    s = prompts.add_parser("complete", help="write tests, PROMPT.md and stubs: [<kata> <step>] <n>")
+    s.add_argument("where", nargs="+", metavar="[<kata> <step>] <n>")
+    s.add_argument("--timeout", type=float, default=120, help="seconds per test run, default 120")
     p = command("verify", "run each prompt's tests against its reference, in a scratch folder")
     p.add_argument("kata")
     p.add_argument("--timeout", type=float, default=120, help="seconds per prompt, default 120")
@@ -475,6 +484,57 @@ def _next(ctx: Ctx, args: argparse.Namespace) -> int:
     return 0
 
 
+def _prompt(ctx: Ctx, args: argparse.Namespace) -> int:
+    usage = "<kata> <step> <slug>" if args.action == "add" else "<kata> <step> <n>"
+    if len(args.where) == 3:
+        address, step_text, last = args.where
+        step_index = _number(step_text, "step")
+    elif len(args.where) == 1:
+        (last,) = args.where
+        address, step_index = find_step(ctx, Path.cwd())
+    else:
+        raise MiyagiError(f"give {usage}, or the last one alone inside a step folder")
+    if args.action == "add":
+        prompt = add_prompt(ctx, address, step_index, last, position=args.at)
+        print(f"Added {prompt.path}")
+        print("Write the reference solution and rough notes, then `miyagi prompt complete`.")
+        return 0
+    # Imported here, like the web stack, so practice commands start without the LLM clients.
+    from miyagi.llm.settings import make_provider, settings_for
+
+    provider = make_provider(
+        settings_for(ctx.instance, "complete"), env=os.environ, transport=args.transport
+    )
+    print(f"Asking {provider.label}; this can take a minute.", file=sys.stderr)
+    done = complete_prompt(
+        ctx,
+        address,
+        step_index,
+        _number(last, "prompt"),
+        provider=provider,
+        timeout_s=args.timeout,
+    )
+    print(f"Wrote {', '.join(done.written)} in {done.prompt.path}")
+    if not done.passed:
+        print("The tests fail with the reference solution:")
+        print("".join(f"    {line}\n" for line in done.output.rstrip().splitlines()), end="")
+        return 1
+    if done.vacuous:
+        print(
+            "miyagi: warning: the tests pass with the stubs too, so they do not need the solution",
+            file=sys.stderr,
+        )
+    else:
+        print("The tests pass with the reference and fail with the stubs.")
+    return 0
+
+
+def _number(text: str, what: str) -> int:
+    if not text.isdigit():
+        raise MiyagiError(f"{what} must be a number, not {text!r}")
+    return int(text)
+
+
 def _verify(ctx: Ctx, args: argparse.Namespace) -> int:
     results = verify(ctx, args.kata, timeout_s=args.timeout)
     for result in results:
@@ -517,6 +577,7 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "log-rm": _log_rm,
     "stats": _stats,
     "next": _next,
+    "prompt": _prompt,
     "verify": _verify,
     "llm": _llm,
 }

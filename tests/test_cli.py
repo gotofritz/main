@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -347,7 +347,9 @@ COMPLETE_SETTINGS = (
 )
 
 
-def completions(answer: dict[str, object], seen: list[str] | None = None) -> httpx2.MockTransport:
+def completions(
+    answer: Mapping[str, object], seen: list[str] | None = None
+) -> httpx2.MockTransport:
     """A local OpenAI-compatible server answering every request with `answer`."""
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -428,3 +430,51 @@ def test_steps_made_of_prompts(
     assert "5m" in run("status").out
     run("done", "hard")
     assert "2/3 prompts" in run("log").out
+
+
+def test_prompt_add_and_complete(
+    run: Run, configured: Instance, make_kata: MakeKata, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Add placeholders, refuse them, complete the written prompt, and report the check."""
+    path = make_kata("sh/pool", kata_id="k1", steps=("01-pool",))
+    toml = path / "kata.toml"
+    toml.write_text(
+        toml.read_text().replace('"python"', '"bash"').replace('"pytest"', '"sh test.sh"')
+    )
+    step = path / "steps/01-pool"
+
+    added = run("prompt", "add", "sh/pool", "1", "workers")
+    assert added.code == 0, added.err
+    assert "prompts/02-workers" in added.out
+    monkeypatch.chdir(step)
+    assert run("prompt", "add", "reset").code == 0
+    assert (step / "prompts/03-reset/reset.sh").exists()
+    refused = run("prompt", "complete", "2")
+    assert refused.code == 1
+    assert "still the placeholder" in refused.err
+    assert "<kata> <step> <slug>" in run("prompt", "add", "sh/pool", "x").err
+
+    workers = step / "prompts/02-workers"
+    (workers / "PROMPT.md").write_text("- print done\n")
+    (workers / ".reference/workers.sh").write_text("echo done\n")
+    answer = {
+        "prompt": "# Workers\n\nPrint `done`.\n",
+        "tests": [{"path": "test.sh", "contents": "sh workers.sh | grep -qx done\n"}],
+        "implementation": [{"path": "workers.sh", "contents": "# print done\n"}],
+    }
+    seen: list[str] = []
+    completed = run("prompt", "complete", "2", transport=completions(answer, seen))
+    assert completed.code == 0, completed.err
+    assert "PROMPT.md, test.sh, workers.sh" in completed.out
+    assert "tests pass with the reference and fail with the stubs" in completed.out
+    assert "print done" in seen[0]
+
+    lazy = {**answer, "implementation": [{"path": "workers.sh", "contents": "echo done\n"}]}
+    warned = run("prompt", "complete", "sh/pool", "1", "2", transport=completions(lazy))
+    assert warned.code == 0
+    assert "do not need the solution" in warned.err
+
+    broken = {**answer, "tests": [{"path": "test.sh", "contents": "echo boom; exit 1\n"}]}
+    failed = run("prompt", "complete", "2", transport=completions(broken))
+    assert failed.code == 1
+    assert "boom" in failed.out

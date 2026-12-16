@@ -1,8 +1,11 @@
-"""A whole practice flow through the CLI, and the web app finishing a CLI attempt."""
+"""Whole flows through the CLI: practice, authoring, and the web app finishing a CLI attempt."""
 
+import json
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
+import httpx2
 import pytest
 from starlette.testclient import TestClient
 
@@ -113,3 +116,67 @@ def test_a_step_of_three_prompts(
     history = miyagi("log")
     assert "20m  normal" in history
     assert "prompts" not in history
+
+
+def test_author_two_prompts_then_practise(
+    tmp_path: Path, clock: FixedClock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """New kata, add two prompts, write solutions and notes, complete, verify, practise."""
+    root = tmp_path / "my-katas"
+
+    def answer_for(slug: str) -> dict[str, object]:
+        return {
+            "prompt": f"# {slug}\n\nPrint `{slug}`.\n",
+            "tests": [{"path": f"test_{slug}.sh", "contents": f"sh {slug}.sh | grep -qx {slug}\n"}],
+            "implementation": [{"path": f"{slug}.sh", "contents": f"# print {slug}\n"}],
+        }
+
+    def server(request: httpx2.Request) -> httpx2.Response:
+        slug = "reset" if "- print reset" in request.content.decode() else "pool"
+        content = json.dumps(answer_for(slug))
+        return httpx2.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+    def miyagi(*args: str) -> str:
+        code = cli.main(
+            ["--root", str(root), *args], clock=clock, transport=httpx2.MockTransport(server)
+        )
+        out, err = capsys.readouterr()
+        assert code == 0, err
+        return out
+
+    cli.main(["init", str(root)])
+    (root / ".miyagi" / "settings.toml").write_text(
+        '[complete]\nkind = "openai-compatible"\nmodel = "local"\n'
+        'base_url = "http://127.0.0.1:8080/v1"\n'
+    )
+    miyagi(
+        "new",
+        "sh/workers",
+        "--language",
+        "bash",
+        "--test-command",
+        "for t in test_*.sh; do sh $t || exit 1; done",
+    )
+    step = root / "katas" / "sh" / "workers" / "steps" / "01-start"
+    miyagi("prompt", "add", "sh/workers", "1", "pool")
+    shutil.rmtree(step / "prompts" / "01-start")  # the placeholder step `new` made
+    miyagi("prompt", "add", "sh/workers", "1", "reset")
+    for n, slug in ((1, "pool"), (2, "reset")):
+        folder = step / "prompts" / f"0{n}-{slug}"
+        (folder / "PROMPT.md").write_text(f"- print {slug}\n")
+        (folder / ".reference" / f"{slug}.sh").write_text(f"echo {slug}\n")
+        assert "fail with the stubs" in miyagi("prompt", "complete", "sh/workers", "1", str(n))
+
+    assert "All katas are valid" in miyagi("check")
+    assert miyagi("verify", "sh/workers") == "step 1 start/pool: pass\nstep 1 start/reset: pass\n"
+    assert "Print `pool`." in miyagi("start", "sh/workers")
+    work = root / "work" / "sh" / "workers"
+    assert (work / "pool.sh").read_text() == "# print pool\n"
+    assert "Print `reset`." in miyagi("advance")
+    assert sorted(p.name for p in work.iterdir()) == [
+        "PROMPT.md",
+        "pool.sh",
+        "reset.sh",
+        "test_pool.sh",
+        "test_reset.sh",
+    ]

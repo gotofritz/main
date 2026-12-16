@@ -55,6 +55,7 @@ katas/<skillset>/<kata>/
     prompts/02-mod/
 work/<skillset>/<kata>/      where you practise (gitignored)
 .miyagi/miyagi.db            practice history (SQLite)
+.miyagi/settings.toml        which LLM provider does which job (never keys)
 ```
 
 A kata is meant for about 20 to 30 minutes of prompts, coding and tests.
@@ -65,6 +66,68 @@ place.
 
 Names are lower-case kebab-case. Do not change a kata's `id`: its history
 is keyed by it.
+
+### Writing prompts with an LLM
+
+You write what matters, the solution and what the prompt should ask; an LLM
+writes the tests, the finished `PROMPT.md` and the stubs the practiser starts
+from:
+
+```bash
+miyagi prompt add python/concurrency 1 thread-local   # or `prompt add thread-local` inside the step
+# write .reference/thread_local.py and rough bullet points in PROMPT.md
+miyagi prompt complete python/concurrency 1 2         # or `prompt complete 2` inside the step
+miyagi verify python/concurrency [--timeout 120]      # every prompt's tests against its reference
+```
+
+`prompt add` makes `prompts/NN-<slug>/` with placeholders: `PROMPT.md`, an
+implementation file named after the slug (`thread_local.py`) and the same
+name under `.reference/`. Each prompt has its own files; if one builds on an
+earlier prompt's code, copy that code into its reference yourself. A step that
+still holds a single `PROMPT.md` becomes a step of prompts on the first `add`.
+
+`prompt complete` refuses while the placeholders are unchanged. It sends the
+kata's title, language and test command, the step's starter files, every
+earlier prompt (its `PROMPT.md`, tests and reference) and this prompt's notes
+and reference to the `complete` provider, and writes back the tests, the
+finished `PROMPT.md` and a stub of each reference file: the same functions and
+signatures, empty bodies, and a comment saying what each should do. Your notes
+are kept in `.reference/NOTES.md`; running `complete` again starts from them.
+
+Then it checks the result in a scratch folder: the tests must pass with your
+reference (if not, the model gets one retry with the test output) and should
+fail with the stubs (if not, you get a warning: the tests do not need the
+solution). `verify` and these checks are the only times miyagi runs code: the
+kata's own tests against its own references, never your practice work.
+
+#### Providers
+
+Each job (`complete`, and `hint` later) has a provider in
+`.miyagi/settings.toml`, checked in with the instance. `miyagi init` writes
+one with every line commented out:
+
+```toml
+[complete]
+kind = "anthropic"
+model = "claude-opus-5-5"
+# key_env = "ANTHROPIC_API_KEY"  # the default; the key itself never goes here
+# timeout = 120                  # seconds without an answer, default 120 (hint: 20)
+
+[hint]
+kind = "openai-compatible"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url = "http://127.0.0.1:8080/v1"
+# key_env = "MY_SERVER_KEY"      # only if the server wants a key
+```
+
+`anthropic` reads its key from `ANTHROPIC_API_KEY` (or the variable named by
+`key_env`). `openai-compatible` is any server speaking OpenAI's chat
+completions API: `mlx_lm.server` for local models on Apple silicon
+(`uv tool install mlx-lm`, then `mlx_lm.server --model <model> --port 8080`),
+Ollama (`http://127.0.0.1:11434/v1`), LM Studio or llama.cpp's server.
+`miyagi llm check` sends each job's provider a minimal request and reports
+what works. A failing provider is one line and a non-zero exit, and changes
+nothing. With a cloud provider, the kata's files listed above are sent to it.
 
 ### Practising
 
