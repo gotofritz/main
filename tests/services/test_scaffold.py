@@ -64,7 +64,7 @@ def test_add_to_a_step_without_prompts(ctx: Ctx) -> None:
 
     step = ctx.instance.katas_dir / "python/calc/steps/01-start"
     assert prompt.path == step / "prompts/01-parse"
-    assert sorted(p.name for p in step.iterdir()) == ["prompts"]  # .gitkeep is gone
+    assert sorted(p.name for p in (step / "prompts").iterdir()) == ["01-parse"]  # no .gitkeep
     assert [p.slug for p in ctx.kata("python/calc").steps[0].prompts] == ["parse"]
 
 
@@ -94,29 +94,6 @@ def test_a_language_miyagi_does_not_know(ctx: Ctx, make_kata: MakeKata) -> None:
 
     assert "pool.txt" in _names(prompt.path)
     assert ".reference/pool.txt" in _names(prompt.path)
-
-
-def test_a_step_with_a_single_prompt_md_becomes_a_step_of_prompts(
-    ctx: Ctx, make_kata: MakeKata
-) -> None:
-    """Its files, .reference/ included, move to prompts/01-<step slug>/."""
-    path = make_kata("python/fizzbuzz", kata_id="k1", steps=("01-parse", "02-evaluate"))
-    step = path / "steps/02-evaluate"
-    (step / "test_evaluate.py").write_text("")
-    (step / ".reference").mkdir()
-    (step / ".reference/evaluate.py").write_text("x = 1\n")
-
-    add_prompt(ctx, "python/fizzbuzz", 2, "mod")
-
-    assert _names(step) == [
-        "prompts/01-evaluate/.reference/evaluate.py",
-        "prompts/01-evaluate/PROMPT.md",
-        "prompts/01-evaluate/test_evaluate.py",
-        "prompts/02-mod/.reference/mod.py",
-        "prompts/02-mod/PROMPT.md",
-        "prompts/02-mod/mod.py",
-    ]
-    assert [p.slug for p in ctx.kata("python/fizzbuzz").steps[1].prompts] == ["evaluate", "mod"]
 
 
 def test_add_refuses_a_bad_slug_step_or_position(ctx: Ctx, concurrency: Path) -> None:
@@ -157,11 +134,11 @@ def shell(make_kata: MakeKata) -> Path:
     toml.write_text(
         toml.read_text().replace('"python"', '"bash"').replace('"pytest"', '"sh test.sh"')
     )
-    step = path / "steps/01-pool"
-    (step / "PROMPT.md").write_text(NOTES)
-    (step / ".reference").mkdir()
-    (step / ".reference/pool.sh").write_text("echo done\n")
-    return step
+    prompt = path / "steps/01-pool/prompts/01-pool"
+    (prompt / "PROMPT.md").write_text(NOTES)
+    (prompt / ".reference").mkdir()
+    (prompt / ".reference/pool.sh").write_text("echo done\n")
+    return prompt
 
 
 def test_complete_writes_tests_prompt_and_stub_and_keeps_the_notes(ctx: Ctx, shell: Path) -> None:

@@ -42,7 +42,7 @@ def run_prompt(
     kata: Kata, step: Step, prompt: Prompt, *, timeout_s: float, with_reference: bool = True
 ) -> StepResult:
     """Run the prompt's tests with its and earlier references, or with its own files only."""
-    slug = step.slug if len(step.prompts) == 1 else f"{step.slug}/{prompt.slug}"
+    slug = f"{step.slug}/{prompt.slug}"
     if with_reference and not prompt.reference_files():
         return StepResult(step.index, slug, passed=False, output="no reference implementation")
     skip = shutil.ignore_patterns(*NOT_COPIED)

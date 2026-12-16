@@ -50,11 +50,9 @@ A kata is plain files, editable by hand:
 ```
 katas/<skillset>/<kata>/
   kata.toml                  id, title, description, language, test_command
-  steps/01-parse/PROMPT.md   what to do, plus starter files and tests
-  steps/01-parse/.reference/ a reference implementation, kept hidden
-  steps/02-evaluate/         a step made of prompts: starter files for the step,
-    prompts/01-plain/          and per prompt its PROMPT.md, tests and .reference/
-    prompts/02-mod/
+  steps/01-parse/            a step: starter files for the whole step, and
+    prompts/01-plain/          per prompt its PROMPT.md, tests and a hidden
+    prompts/02-mod/            .reference/ implementation
 work/<skillset>/<kata>/      where you practise (gitignored)
 .miyagi/miyagi.db            practice history (SQLite)
 .miyagi/settings.toml        which LLM provider does which job (never keys)
@@ -86,8 +84,7 @@ miyagi verify python/concurrency [--timeout 120]      # every prompt's tests aga
 `prompt add` makes `prompts/NN-<slug>/` with placeholders: `PROMPT.md`, an
 implementation file named after the slug (`thread_local.py`) and the same
 name under `.reference/`. Each prompt has its own files; if one builds on an
-earlier prompt's code, copy that code into its reference yourself. A step that
-still holds a single `PROMPT.md` becomes a step of prompts on the first `add`.
+earlier prompt's code, copy that code into its reference yourself.
 
 `prompt complete` refuses while the placeholders are unchanged. It sends the
 kata's title, language and test command, the step's starter files, every

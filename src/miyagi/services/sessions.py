@@ -225,13 +225,9 @@ def start(ctx: Ctx, address: str, *, timebox_s: int | None = None) -> Started:
                 "timebox_s, sitting_started_at) VALUES (?, ?, ?, ?, 'active', ?, ?)",
                 (run_id, step.index, step.slug, len(step.prompts), timebox_s, now),
             ).lastrowid
-            if prompt.path != step.path:
-                shutil.copytree(
-                    step.path,
-                    folder,
-                    ignore=shutil.ignore_patterns(*NOT_COPIED),
-                    dirs_exist_ok=True,
-                )
+            shutil.copytree(
+                step.path, folder, ignore=shutil.ignore_patterns(*NOT_COPIED), dirs_exist_ok=True
+            )
             _copy_prompt(prompt, folder)
         ctx.conn.execute(
             "INSERT INTO segment (attempt_id, started_at) VALUES (?, ?)", (attempt_id, now)

@@ -18,8 +18,8 @@ MakeKata = Callable[..., Path]
 def fizzbuzz(make_kata: MakeKata) -> Path:
     """A two-step kata with a reference on step 1."""
     path = make_kata("python/fizzbuzz", kata_id="k1", steps=("01-parse", "02-evaluate"))
-    (path / "steps/01-parse/.reference").mkdir()
-    (path / "steps/01-parse/.reference/answer.py").write_text("print(42)")
+    (path / "steps/01-parse/prompts/01-parse/.reference").mkdir()
+    (path / "steps/01-parse/prompts/01-parse/.reference/answer.py").write_text("print(42)")
     return path
 
 

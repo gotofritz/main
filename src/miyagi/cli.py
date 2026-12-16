@@ -306,9 +306,6 @@ def _show(ctx: Ctx, args: argparse.Namespace) -> int:
         if not step.prompts:
             print(f"  {step.index}. {step.slug}  (no prompts yet)")
             continue
-        if step.single:
-            print(f"  {step.index}. {step.slug}  ({', '.join(step.prompts[0].files())})")
-            continue
         starters = step.starter_files()
         print(f"  {step.index}. {step.slug}" + (f"  ({', '.join(starters)})" if starters else ""))
         for prompt in step.prompts:

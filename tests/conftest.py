@@ -1,5 +1,6 @@
 """Shared fixtures: an instance in a temporary folder and a fixed clock."""
 
+import shutil
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from functools import partial
@@ -28,14 +29,15 @@ def write_kata(
         'language = "python"\ntest_command = "pytest"\n'
     )
     for step in steps:
-        (path / "steps" / step).mkdir()
-        (path / "steps" / step / "PROMPT.md").write_text(f"# {step}\n")
+        prompt = path / "steps" / step / "prompts" / f"01-{step.split('-', 1)[-1]}"
+        prompt.mkdir(parents=True)
+        (prompt / "PROMPT.md").write_text(f"# {step}\n")
     return path
 
 
 def write_prompts(step: Path, *slugs: str) -> list[Path]:
-    """Turn a step into one made of prompts `01-<slug>`, `02-<slug>`, … with tests and references."""
-    (step / "PROMPT.md").unlink(missing_ok=True)
+    """Replace a step's prompts with `01-<slug>`, `02-<slug>`, … with tests and references."""
+    shutil.rmtree(step / "prompts", ignore_errors=True)
     folders = []
     for n, slug in enumerate(slugs, start=1):
         folder = step / "prompts" / f"{n:02d}-{slug}"

@@ -3,7 +3,7 @@
 ```
 <instance>/
   katas/<skillset>/<kata>/kata.toml
-  katas/<skillset>/<kata>/steps/NN-<slug>/PROMPT.md (+ files, .reference/)
+  katas/<skillset>/<kata>/steps/NN-<slug>/ (+ starter files)
   katas/<skillset>/<kata>/steps/NN-<slug>/prompts/NN-<slug>/PROMPT.md (+ files, .reference/)
   work/<skillset>/<kata>/
   .miyagi/miyagi.db
@@ -84,7 +84,7 @@ def _files(folder: Path, *, skip: tuple[str, ...]) -> list[str]:
 
 @dataclass(frozen=True)
 class Prompt:
-    """One prompt of a step, numbered from 1; a step with `PROMPT.md` has one, the step itself."""
+    """One prompt of a step, a folder `prompts/NN-<slug>/`, numbered from 1."""
 
     index: int
     slug: str
@@ -118,15 +118,8 @@ class Step:
     path: Path
     prompts: tuple[Prompt, ...]
 
-    @property
-    def single(self) -> bool:
-        """The step is one `PROMPT.md`, not prompt folders."""
-        return bool(self.prompts) and self.prompts[0].path == self.path
-
     def starter_files(self) -> list[str]:
-        """Files for the whole step, in a step made of prompt folders; else none."""
-        if not self.prompts or self.single:
-            return []
+        """Files for the whole step, outside its prompt folders."""
         return _files(self.path, skip=NOT_COPIED)
 
 
@@ -294,23 +287,18 @@ def _load_steps(steps_dir: Path) -> tuple[list[Step], list[Problem]]:
     found.sort()
     steps = []
     for i, (_, slug, path) in enumerate(found, start=1):
-        prompts, prompt_problems = _load_prompts(path, slug)
+        prompts, prompt_problems = _load_prompts(path)
         problems.extend(prompt_problems)
         steps.append(Step(i, slug, path, tuple(prompts)))
     return steps, problems
 
 
-def _load_prompts(step_dir: Path, slug: str) -> tuple[list[Prompt], list[Problem]]:
-    """The step's prompt folders, or the step itself as its only prompt."""
-    has_prompt = (step_dir / "PROMPT.md").is_file()
-    prompts_dir = step_dir / PROMPTS
-    if has_prompt and prompts_dir.is_dir():
-        return [], [Problem(step_dir, f"holds both PROMPT.md and {PROMPTS}/; keep one")]
-    if has_prompt:
-        return [Prompt(1, slug, step_dir)], []
-    if not prompts_dir.is_dir():
-        return [], []
+def _load_prompts(step_dir: Path) -> tuple[list[Prompt], list[Problem]]:
+    """The step's prompt folders, in order; none yet is fine."""
     problems: list[Problem] = []
+    if (step_dir / "PROMPT.md").is_file():
+        problems.append(Problem(step_dir, f"PROMPT.md belongs in {PROMPTS}/NN-<slug>/"))
+    prompts_dir = step_dir / PROMPTS
     found: list[tuple[int, str, Path]] = []
     for prompt_dir in _subdirs(prompts_dir):
         match = STEP_RE.fullmatch(prompt_dir.name)

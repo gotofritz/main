@@ -17,11 +17,11 @@ MakeKata = Callable[..., Path]
 def fizzbuzz(make_kata: MakeKata) -> Path:
     """Fizzbuzz."""
     path = make_kata("python/fizzbuzz", kata_id="k1", steps=("01-parse", "02-evaluate", "03-print"))
-    parse = path / "steps/01-parse"
+    parse = path / "steps/01-parse/prompts/01-parse"
     (parse / "test_parse.py").write_text("step 1 tests")
     (parse / ".reference").mkdir()
     (parse / ".reference/solution.py").write_text("the answer")
-    (path / "steps/02-evaluate/test_evaluate.py").write_text("step 2 tests")
+    (path / "steps/02-evaluate/prompts/01-evaluate/test_evaluate.py").write_text("step 2 tests")
     return path
 
 
@@ -54,7 +54,7 @@ def test_a_step_without_prompts_cannot_start(ctx: Ctx, fizzbuzz: Path, workspace
     """A step with no prompts yet is refused, and nothing is recorded or cleared."""
     workspace.mkdir(parents=True)
     (workspace / "old.py").write_text("old")
-    (fizzbuzz / "steps/01-parse/PROMPT.md").unlink()
+    shutil.rmtree(fizzbuzz / "steps/01-parse/prompts/01-parse")
 
     with pytest.raises(MiyagiError, match="step 1 of python/fizzbuzz has no prompts yet"):
         sessions.start(ctx, "python/fizzbuzz")
@@ -65,7 +65,8 @@ def test_a_step_without_prompts_cannot_start(ctx: Ctx, fizzbuzz: Path, workspace
 
 def test_gitkeep_is_not_a_file_of_the_kata(ctx: Ctx, fizzbuzz: Path, workspace: Path) -> None:
     """A step's `.gitkeep` is never listed or copied into the workspace."""
-    (fizzbuzz / "steps/01-parse/.gitkeep").write_text("")
+    (fizzbuzz / "steps/01-parse/prompts/.gitkeep").write_text("")
+    (fizzbuzz / "steps/01-parse/prompts/01-parse/.gitkeep").write_text("")
 
     sessions.start(ctx, "python/fizzbuzz")
 
@@ -348,9 +349,7 @@ def test_run_keeps_its_step_count(ctx: Ctx, fizzbuzz: Path) -> None:
     sessions.start(ctx, "python/fizzbuzz")
     sessions.done(ctx, "easy")
     for step in ("02-evaluate", "03-print"):
-        for item in (fizzbuzz / "steps" / step).iterdir():
-            item.unlink()
-        (fizzbuzz / "steps" / step).rmdir()
+        shutil.rmtree(fizzbuzz / "steps" / step)
 
     with pytest.raises(MiyagiError, match="step 2 no longer exists"):
         sessions.start(ctx, "python/fizzbuzz")

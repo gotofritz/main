@@ -16,13 +16,9 @@ against the solution.
 - **WHEN** the user runs `miyagi prompt add workers` inside `katas/python/concurrency/steps/01-threads/`
 - **THEN** the prompt is added to that step
 
-#### Scenario: A step with a single PROMPT.md
-- **WHEN** the user adds a prompt `mod` to step `02-evaluate`, which holds `PROMPT.md` and `test_evaluate.py`
-- **THEN** those files, `.reference/` included, move to `prompts/01-evaluate/`, and `prompts/02-mod/` is added
-
 #### Scenario: A step with no prompts
 - **WHEN** the user adds a prompt `parse` to the empty step `01-start` that `miyagi new` made
-- **THEN** `prompts/01-parse/` is its first prompt, the step's `.gitkeep` is removed, and nothing else is created
+- **THEN** `prompts/01-parse/` is its first prompt, `prompts/.gitkeep` is removed, and nothing else is created
 
 ### Requirement: One prompt, one set of files
 Every new prompt SHALL get its own placeholders: a `PROMPT.md` with a heading and an empty bullet list, an implementation file for the practiser named after the prompt's slug and the kata's language, and a reference file of the same name in `.reference/`, each with a placeholder comment. Nothing SHALL be carried over from earlier prompts; a prompt that builds on earlier code leaves the author to copy it in by hand.

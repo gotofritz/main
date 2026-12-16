@@ -68,17 +68,16 @@ A kata is made of three levels:
   more only when the kata is too big for one sitting, so that each step is a
   sitting of its own; or keep one step and stop when your timebox runs out
   (`park` keeps your place).
-- **Prompts are optional.** A step holds either a single `PROMPT.md`, which
-  is the whole task for that sitting, or a `prompts/` folder of several short
-  prompts done in order within the same sitting: read a prompt, write code,
-  run its tests, move on to the next. Use prompts when a sitting has natural
-  stages; a single `PROMPT.md` is fine otherwise.
-- **Each prompt** (or the single `PROMPT.md`) comes with its tests, any
-  starter files, and a hidden reference solution.
+- **Prompts fill a step.** A step's `prompts/` folder holds one or more
+  prompts, done in order within the same sitting: read a prompt, write code,
+  run its tests, move on to the next. One prompt is fine when a sitting has no
+  natural stages.
+- **Each prompt** comes with its tests, any starter files, and a hidden
+  reference solution.
 
-So the smallest kata you can practise is one step with one `PROMPT.md`.
+So the smallest kata you can practise is one step with one prompt.
 `miyagi new` and `miyagi step add` make steps with no prompts yet, for you to
-fill.
+fill with `miyagi prompt add`. A step with no prompts cannot be started.
 
 ### Create it
 
@@ -90,12 +89,11 @@ miyagi new python/fizzbuzz --title "Fizz Buzz" --language python \
   --test-command pytest --description "Classic warm-up"
 ```
 
-This makes `katas/python/fizzbuzz/` with a `kata.toml` and an empty first
-step, `steps/01-start/`, with no prompts yet (just a `.gitkeep`, so git keeps
-the folder; miyagi ignores it). Add them with `miyagi prompt add`
-(see [Write prompts with an LLM](#write-prompts-with-an-llm)), or write
-`steps/01-start/PROMPT.md` by hand for a step with a single prompt. A step
-with no prompts cannot be started. Names are lower-case kebab-case (`two-sum`,
+This makes `katas/python/fizzbuzz/` with a `kata.toml` and a first step,
+`steps/01-start/`, whose `prompts/` is empty (just a `.gitkeep`, so git keeps
+the folder; miyagi ignores it). Add prompts with `miyagi prompt add` (see
+[Write prompts with an LLM](#write-prompts-with-an-llm)), or make
+`prompts/01-<slug>/PROMPT.md` by hand. Names are lower-case kebab-case (`two-sum`,
 `async-io`). When you create or move something you can type any name, and
 miyagi makes one: `Real Python/Fizz Buzz` becomes `real-python/fizz-buzz`, and
 `miyagi prompt add ... Non-concurrent` makes the prompt `non-concurrent`.
@@ -110,12 +108,14 @@ Everything is a plain file you can edit by hand:
 katas/python/fizzbuzz/
   kata.toml                    id, title, description, language, test_command
   steps/
-    01-parse/                  a step with a single prompt
-      PROMPT.md                what to do, in Markdown
-      test_parse.py            tests, and any starter files
-      .reference/              your solution, kept hidden
-        parse.py
-    02-evaluate/               a step made of several prompts
+    01-parse/                  a step with one prompt
+      prompts/
+        01-parse/
+          PROMPT.md            what to do, in Markdown
+          test_parse.py        tests, and any starter files
+          .reference/          your solution, kept hidden
+            parse.py
+    02-evaluate/               a step with several prompts
       helpers.py               starter files for the whole step
       prompts/
         01-plain/
@@ -128,8 +128,8 @@ katas/python/fizzbuzz/
           .reference/mod.py
 ```
 
-- **A step** holds either one `PROMPT.md` with its files, or a `prompts/`
-  folder of ordered prompts, never both.
+- **A step** holds a `prompts/` folder of ordered prompts, `NN-<slug>`, and
+  any starter files for the whole step. It has no `PROMPT.md` of its own.
 - **A prompt** is a `PROMPT.md`, the tests that check it, any starter files,
   and a `.reference/` folder with a solution. Prompts in a step follow each
   other: each builds on the work you did for the ones before.
@@ -203,8 +203,7 @@ so `uv run .reference/thread_local.py` runs it without a `pyproject.toml`. Add
 what it imports to `dependencies`, or with `uv add --script
 .reference/thread_local.py <package>`. Each prompt has its own files; if one builds on an earlier prompt's
 code, copy that code into its reference yourself. `--at <n>` puts the prompt
-at a position. A step that still holds a single `PROMPT.md` becomes a step of
-prompts: its files move into `prompts/01-<step>/`.
+at a position.
 
 ### 2. Write the solution and your notes
 

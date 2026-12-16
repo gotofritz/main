@@ -36,8 +36,9 @@ def test_full_flow(tmp_path: Path, clock: FixedClock, capsys: pytest.CaptureFixt
     miyagi("step", "add", "python/fizzbuzz", "evaluate")
     miyagi("start", "python/fizzbuzz", code=1)  # no prompts yet
     steps = root / "katas" / "python" / "fizzbuzz" / "steps"
-    (steps / "01-start" / "PROMPT.md").write_text("# Fizz Buzz\n\nClassic warm-up\n")
-    (steps / "02-evaluate" / "PROMPT.md").write_text("# Evaluate\n")
+    miyagi("prompt", "add", "python/fizzbuzz", "1", "fizz")
+    miyagi("prompt", "add", "python/fizzbuzz", "2", "evaluate")
+    (steps / "01-start/prompts/01-fizz/PROMPT.md").write_text("# Fizz Buzz\n\nClassic warm-up\n")
     assert "python/fizzbuzz: never practised" in miyagi("next")
 
     assert "Classic warm-up" in miyagi("start", "python/fizzbuzz", "--timebox", "10m")

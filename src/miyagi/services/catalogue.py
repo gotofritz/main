@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from miyagi import MiyagiError, store
 from miyagi.instance import (
     GITKEEP,
+    PROMPTS,
     Kata,
     Problem,
     Step,
@@ -44,9 +45,9 @@ def new_kata(
     path = ctx.instance.katas_dir / skillset / name
     if path.exists():
         raise MiyagiError(f"{skillset}/{name} exists")
-    step = path / "steps" / "01-start"
-    step.mkdir(parents=True)
-    (step / GITKEEP).touch()  # git keeps no empty folder
+    prompts = path / "steps" / "01-start" / PROMPTS
+    prompts.mkdir(parents=True)
+    (prompts / GITKEEP).touch()  # git keeps no empty folder
     write_kata_toml(
         path,
         kata_id=str(uuid.uuid4()),
@@ -71,8 +72,8 @@ def add_step(ctx: Ctx, address: str, slug: str, *, position: int | None = None) 
     _check_position(kata, position, most=len(kata.steps) + 1)
     steps_dir = kata.path / "steps"
     created = steps_dir / f"00-{slug}"
-    created.mkdir()
-    (created / GITKEEP).touch()  # git keeps no empty folder
+    (created / PROMPTS).mkdir(parents=True)
+    (created / PROMPTS / GITKEEP).touch()  # git keeps no empty folder
     ordered = [s.path for s in kata.steps]
     ordered.insert(position - 1, created)
     renumber_steps(steps_dir, ordered)

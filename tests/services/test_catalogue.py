@@ -30,7 +30,10 @@ def test_new_writes_the_kata(ctx: Ctx) -> None:
     assert kata.description == "Classic warm-up"
     assert len(kata.id) == 36
     step = ctx.instance.katas_dir / "python/fizzbuzz/steps/01-start"
-    assert [p.name for p in step.iterdir()] == [".gitkeep"]
+    assert sorted(str(p.relative_to(step)) for p in step.rglob("*")) == [
+        "prompts",
+        "prompts/.gitkeep",
+    ]
     assert kata.steps[0].prompts == ()
 
 
@@ -74,7 +77,7 @@ def test_add_a_step_at_the_end_or_a_position(ctx: Ctx) -> None:
     assert step.path.name == "02-evaluate"
     assert step.prompts == ()
     evaluate = ctx.instance.katas_dir / "python/fizzbuzz/steps/03-evaluate"
-    assert [p.name for p in evaluate.iterdir()] == [".gitkeep"]
+    assert [str(p.relative_to(evaluate)) for p in evaluate.rglob("*.*")] == ["prompts/.gitkeep"]
     assert _step_names(ctx, "python/fizzbuzz") == ["01-parse", "02-start", "03-evaluate"]
 
 
@@ -129,7 +132,7 @@ def test_invalid_kata_is_skipped_with_a_warning(ctx: Ctx, make_kata: MakeKata) -
     """Invalid kata is skipped with a warning."""
     make_kata("python/ok", kata_id="k1")
     make_kata("python/broken", kata_id="k2")
-    (ctx.instance.katas_dir / "python/broken/steps/01-start/prompts").mkdir()  # both forms
+    (ctx.instance.katas_dir / "python/broken/steps/01-start/PROMPT.md").write_text("")
 
     assert [v.kata.address for v in catalogue.overview(ctx)] == ["python/ok"]
     assert any("python/broken" in w for w in ctx.warnings)

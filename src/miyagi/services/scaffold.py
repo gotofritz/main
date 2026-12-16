@@ -120,10 +120,8 @@ def add_prompt(
         raise MiyagiError(f"{kata.address} has no step {step_index}")
     step = kata.steps[step_index - 1]
     prompts_dir = step.path / PROMPTS
-    if step.single:
-        _into_first_prompt(step.path, prompts_dir / f"01-{step.slug}")
     prompts_dir.mkdir(exist_ok=True)
-    (step.path / GITKEEP).unlink(missing_ok=True)
+    (prompts_dir / GITKEEP).unlink(missing_ok=True)
     existing = sorted(p for p in prompts_dir.iterdir() if p.is_dir() and STEP_RE.fullmatch(p.name))
     if any(p.name.split("-", 1)[1] == slug for p in existing):
         raise MiyagiError(f"step {step_index} of {kata.address} already has a prompt {slug!r}")
@@ -139,14 +137,6 @@ def add_prompt(
     existing.insert(position - 1, created)
     renumber_steps(prompts_dir, existing)
     return ctx.kata(address).steps[step_index - 1].prompts[position - 1]
-
-
-def _into_first_prompt(step_dir: Path, first: Path) -> None:
-    """Move everything in a single-PROMPT.md step into its first prompt folder."""
-    first.mkdir(parents=True)
-    for entry in sorted(step_dir.iterdir()):
-        if entry.name != PROMPTS:
-            entry.rename(first / entry.name)
 
 
 def find_step(ctx: Ctx, cwd: Path) -> tuple[str, int]:

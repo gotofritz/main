@@ -20,9 +20,11 @@ here.
 
 - **Prompt scaffolding**: `miyagi prompt add` makes a prompt folder in a step
   with a placeholder `PROMPT.md` (a heading and a bullet list to fill in), a
-  placeholder implementation file and a placeholder reference solution. A
-  step that still holds a single `PROMPT.md` becomes a step of prompts on the first `prompt add`, its files
-  moving into `prompts/01-<step slug>/`.
+  placeholder implementation file and a placeholder reference solution.
+- **Steps are always prompt folders**: a step no longer holds a `PROMPT.md`
+  of its own. `miyagi new` and `step add` make a step with an empty
+  `prompts/` (kept in git by a `.gitkeep`); prompts go in `prompts/NN-<slug>/`.
+- **Loose names**: names given when creating or moving are slugified.
 - **The author's part**: write the real reference solution and a rough
   `PROMPT.md` of bullet points, by hand, in their own editor.
 - **Completion**: `miyagi prompt complete` sends the rough prompt, the

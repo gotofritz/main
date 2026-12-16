@@ -21,11 +21,17 @@ def tiny(make_kata: MakeKata, *, references: dict[str, str], test_command: str =
     toml = path / "kata.toml"
     toml.write_text(toml.read_text().replace('"pytest"', json.dumps(test_command)))
     for step in ("01-one", "02-two"):
-        (path / "steps" / step / "answer.txt").write_text("no")
+        prompt = _prompt(path, step)
+        (prompt / "answer.txt").write_text("no")
         if step in references:
-            (path / "steps" / step / ".reference").mkdir()
-            (path / "steps" / step / ".reference" / "answer.txt").write_text(references[step])
+            (prompt / ".reference").mkdir()
+            (prompt / ".reference" / "answer.txt").write_text(references[step])
     return path
+
+
+def _prompt(path: Path, step: str) -> Path:
+    """The one prompt folder of `step`."""
+    return path / "steps" / step / "prompts" / f"01-{step[3:]}"
 
 
 def test_all_pass(ctx: Ctx, make_kata: MakeKata) -> None:
@@ -34,7 +40,10 @@ def test_all_pass(ctx: Ctx, make_kata: MakeKata) -> None:
 
     results = verify(ctx, "sh/tiny")
 
-    assert [(r.index, r.slug, r.passed) for r in results] == [(1, "one", True), (2, "two", True)]
+    assert [(r.index, r.slug, r.passed) for r in results] == [
+        (1, "one/one", True),
+        (2, "two/two", True),
+    ]
     assert not (ctx.instance.work_dir / "sh").exists()
 
 
@@ -51,7 +60,7 @@ def test_a_failing_step_shows_its_output(ctx: Ctx, make_kata: MakeKata) -> None:
 def test_earlier_references_are_in_place(ctx: Ctx, make_kata: MakeKata) -> None:
     """A later step builds on earlier references, the way a workspace builds on earlier work."""
     path = tiny(make_kata, references={"01-one": "ok", "02-two": "ok"})
-    step = path / "steps" / "02-two"
+    step = _prompt(path, "02-two")
     (step / "answer.txt").unlink()
     (step / ".reference" / "answer.txt").rename(step / ".reference" / "other.txt")
 

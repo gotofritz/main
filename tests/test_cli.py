@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
@@ -174,13 +175,13 @@ def test_rm_with_no_terminal_declines(
 def test_check_reports_problems(run: Run, make_kata: MakeKata, instance: Instance) -> None:
     """Check names the folder at fault and exits non-zero; others warn and go on."""
     make_kata("python/a", kata_id="k1", steps=("01-x", "02-evaluate"))
-    (instance.katas_dir / "python/a/steps/02-evaluate/prompts").mkdir()
+    (instance.katas_dir / "python/a/steps/02-evaluate/PROMPT.md").write_text("")
 
     checked = run("check")
     listed = run("list")
 
     assert checked.code == 1
-    assert "katas/python/a/steps/02-evaluate: holds both PROMPT.md and prompts/" in checked.out
+    assert "katas/python/a/steps/02-evaluate: PROMPT.md belongs in prompts/" in checked.out
     assert listed.code == 0
     assert "skipping" in listed.err
 
@@ -188,8 +189,8 @@ def test_check_reports_problems(run: Run, make_kata: MakeKata, instance: Instanc
 def test_session_commands(run: Run, make_kata: MakeKata, clock: FixedClock) -> None:
     """Start, pause, resume, park, status, reveal, done and abandon."""
     path = make_kata("python/fizzbuzz", kata_id="k1", steps=("01-parse", "02-evaluate"))
-    (path / "steps/01-parse/.reference").mkdir()
-    (path / "steps/01-parse/.reference/answer.py").write_text("print(42)")
+    (path / "steps/01-parse/prompts/01-parse/.reference").mkdir()
+    (path / "steps/01-parse/prompts/01-parse/.reference/answer.py").write_text("print(42)")
 
     started = run("start", "python/fizzbuzz", "--timebox", "25m")
     assert started.code == 0
@@ -335,7 +336,7 @@ def test_show_with_history(run: Run, make_kata: MakeKata, clock: FixedClock) -> 
 def test_show_a_step_without_prompts(run: Run, make_kata: MakeKata, instance: Instance) -> None:
     """A step with no prompts yet says so."""
     make_kata("python/a", kata_id="k1", steps=("01-x", "02-y"))
-    (instance.katas_dir / "python/a/steps/02-y/PROMPT.md").unlink()
+    shutil.rmtree(instance.katas_dir / "python/a/steps/02-y/prompts")
 
     assert "  2. y  (no prompts yet)" in run("show", "python/a").out
 
@@ -382,18 +383,19 @@ def test_verify_reports_each_step(run: Run, make_kata: MakeKata) -> None:
     toml = path / "kata.toml"
     toml.write_text(toml.read_text().replace('"pytest"', '"sh test.sh"'))
     for step, word in (("01-counter", "count"), ("02-late", "late")):
-        (path / "steps" / step / "test.sh").write_text(f"grep {word} counter.sh\n")
-        (path / "steps" / step / ".reference").mkdir()
-        (path / "steps" / step / ".reference" / "counter.sh").write_text(f"{word}=1\n")
+        prompt = path / "steps" / step / "prompts" / f"01-{step[3:]}"
+        (prompt / "test.sh").write_text(f"grep {word} counter.sh\n")
+        (prompt / ".reference").mkdir()
+        (prompt / ".reference" / "counter.sh").write_text(f"{word}=1\n")
 
     passing = run("verify", "sh/count")
-    (path / "steps/02-late/.reference/counter.sh").write_text("early=1\n")
+    (path / "steps/02-late/prompts/01-late/.reference/counter.sh").write_text("early=1\n")
     failing = run("verify", "sh/count", "--timeout", "30")
 
     assert passing.code == 0
-    assert passing.out == "step 1 counter: pass\nstep 2 late: pass\n"
+    assert passing.out == "step 1 counter/counter: pass\nstep 2 late/late: pass\n"
     assert failing.code == 1
-    assert "step 2 late: FAIL" in failing.out
+    assert "step 2 late/late: FAIL" in failing.out
 
 
 def test_llm_check(run: Run, instance: Instance) -> None:
