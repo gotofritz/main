@@ -205,7 +205,13 @@ what it imports to `dependencies`, or with `uv add --script
 command starts with `pytest`, miyagi runs it as `uv run --with pytest --with
 <each dependency> pytest`, with the dependencies of this prompt's reference and
 every earlier one. `start` and `advance` print the command to use as you
-practise. Each prompt has its own files; if one builds on an earlier prompt's
+practise. uv caches what it downloads (in `~/.cache/uv`), so even a big
+dependency such as `torch` is fetched once, not on every run; the first
+`verify` may need `--timeout 900` while it downloads. If you would rather keep
+a heavy kata's packages in an environment of your own, set the kata's
+`test_command` to something like `uv run --project ~/envs/torch pytest`:
+miyagi adds dependencies only to a command that starts with `pytest`, and runs
+any other command as written. Each prompt has its own files; if one builds on an earlier prompt's
 code, copy that code into its reference yourself. `--at <n>` puts the prompt
 at a position.
 
@@ -346,9 +352,10 @@ miyagi start python/fizzbuzz --timebox 25m
 
 `start` does the right thing for where you are: it continues a parked
 attempt, starts the next step of a run in progress, or begins a new run. It
-prints the prompt and the workspace folder, `work/python/fizzbuzz/`, where
-you find `PROMPT.md`, the tests and any starter files. Open it in your editor
-and run the test command there.
+prints the prompt, the workspace folder, `work/python/fizzbuzz/`, where
+you find `PROMPT.md`, the tests and any starter files, and the test command
+to run there (the `Tests:` line). Open the folder in your editor and run that
+command in it; `advance` prints it again for the next prompt.
 
 A new run empties the workspace first. Later steps and prompts are copied on
 top of your work, replacing files of the same name and keeping the rest.
