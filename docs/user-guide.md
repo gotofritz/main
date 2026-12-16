@@ -14,6 +14,7 @@ This guide covers what miyagi does today. For how it is built, see the
 - [Install](#install)
 - [Make an instance](#make-an-instance)
 - [Write a kata](#write-a-kata)
+- [Write prompts with an LLM](#write-prompts-with-an-llm)
 - [Practise](#practise)
 - [The log](#the-log)
 - [What to practise next](#what-to-practise-next)
@@ -44,9 +45,10 @@ git init
 An instance holds:
 
 ```
-katas/              your kata definitions, as plain files
-work/               where you practise; not checked in (.gitignore)
-.miyagi/miyagi.db   your practice history
+katas/                  your kata definitions, as plain files
+work/                   where you practise; not checked in (.gitignore)
+.miyagi/miyagi.db       your practice history
+.miyagi/settings.toml   which LLM does which job, for `prompt complete`
 ```
 
 miyagi finds the instance from `--root <folder>`, then the `MIYAGI_ROOT`
@@ -123,8 +125,10 @@ miyagi step mv python/fizzbuzz 3 1              # renumbers the others
 miyagi step rm python/fizzbuzz 2                # a kata keeps at least one step
 ```
 
-Prompts inside a step are folders: add, rename or reorder them by hand under
-`prompts/`, keeping the `NN-<slug>` names.
+Add a prompt to a step with `miyagi prompt add` (see
+[Write prompts with an LLM](#write-prompts-with-an-llm)), or make the folder
+by hand. Rename, reorder or remove prompts by hand under `prompts/`, keeping
+the `NN-<slug>` names.
 
 ### Check it
 
@@ -140,6 +144,118 @@ miyagi list [skillset]         # all katas with practice and schedule
 miyagi mv python/fizzbuzz rust/fizzbuzz   # history follows the kata
 miyagi rm rust/fizzbuzz                   # asks first; history is kept
 ```
+
+## Write prompts with an LLM
+
+Writing a good prompt takes two things only you can provide: a solution, and
+an idea of what the practiser should do. The rest (tests, careful wording, a
+file to start from) an LLM can write, and miyagi checks it against your
+solution.
+
+### 1. Add a prompt
+
+```bash
+miyagi prompt add python/concurrency 1 thread-local
+# or, inside katas/python/concurrency/steps/01-threads/:
+miyagi prompt add thread-local
+```
+
+This makes `steps/01-threads/prompts/NN-thread-local/` with placeholders:
+
+```
+PROMPT.md                    a heading and an empty bullet list
+thread_local.py              the file the practiser starts from
+.reference/thread_local.py   your solution
+```
+
+The files are named after the prompt (`.txt` for a language miyagi does not
+know). Each prompt has its own files; if one builds on an earlier prompt's
+code, copy that code into its reference yourself. `--at <n>` puts the prompt
+at a position. A step that still holds a single `PROMPT.md` becomes a step of
+prompts: its files move into `prompts/01-<step>/`.
+
+### 2. Write the solution and your notes
+
+Replace `.reference/thread_local.py` with a working solution, and the bullet
+list in `PROMPT.md` with rough notes on what the practiser should do:
+
+```markdown
+- one ThreadLocal session per worker thread
+- fetch_all(urls) returns the bodies in order
+- must not create a session per call
+```
+
+### 3. Complete it
+
+```bash
+miyagi prompt complete python/concurrency 1 2
+# or, inside the step folder:
+miyagi prompt complete 2
+```
+
+miyagi sends the LLM your notes and solution, the kata's title, language and
+test command, the step's starter files, and every earlier prompt of the kata.
+It writes back, in the prompt folder:
+
+- **tests** that check what your notes ask for;
+- a **finished `PROMPT.md`** written from your notes;
+- a **stub** of your solution, in place of the placeholder: the same
+  functions and signatures, empty bodies, and a comment on what each should
+  do.
+
+Your notes are kept in `.reference/NOTES.md`, where the practiser never sees
+them. Running `complete` again starts from those notes, not from the finished
+`PROMPT.md`, so you can retry as often as you like. It refuses to run while
+the placeholders are unchanged.
+
+Then miyagi runs the tests in a scratch folder, twice:
+
+- **with your solution**: they must pass. If they do not, the LLM gets one
+  more try with the test output; if that fails too, the files stay and the
+  output is shown, and the command exits non-zero.
+- **with the stub**: they should fail. If they pass, you get a warning: the
+  tests do not need the solution, so they check nothing new.
+
+Read the result before you practise it: the tests and the wording are the
+LLM's, and git shows you the diff.
+
+### Check the whole kata
+
+```bash
+miyagi verify python/concurrency [--timeout 120]
+```
+
+`verify` runs every prompt's tests with its reference and the earlier ones in
+place, and reports pass or fail per prompt. With `prompt complete`, it is the
+only time miyagi runs code: the kata's own tests against its own solutions,
+never your practice work.
+
+### Choose the LLM
+
+`miyagi init` writes `.miyagi/settings.toml` with examples, all commented
+out. Uncomment one under `[complete]`:
+
+```toml
+[complete]
+kind = "anthropic"
+model = "claude-opus-5-5"
+# key_env = "ANTHROPIC_API_KEY"   # the default; the key itself never goes here
+# timeout = 120                   # seconds
+```
+
+or a local model through any server that speaks OpenAI's chat completions
+API, such as `mlx_lm.server` on Apple silicon, Ollama or LM Studio:
+
+```toml
+[complete]
+kind = "openai-compatible"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url = "http://127.0.0.1:8080/v1"
+```
+
+API keys come from environment variables only. `miyagi llm check` sends a
+minimal request to each configured job and tells you what works. With a cloud
+provider, the files listed under step 3 leave your machine.
 
 ## Practise
 
@@ -275,6 +391,10 @@ options.
 | `show <kata>` | a kata's details, steps and prompts |
 | `mv <kata> <new>` | move or rename a kata |
 | `rm <kata>` | delete a kata, keeping its history |
+| `prompt add` | add a prompt with placeholders |
+| `prompt complete` | write tests, `PROMPT.md` and a stub with an LLM |
+| `verify <kata>` | run every prompt's tests against its reference |
+| `llm check` | try each configured LLM |
 | `start <kata>` | start or continue a kata |
 | `advance` | go on to the next prompt |
 | `pause`, `resume` | stop and restart the clock |
