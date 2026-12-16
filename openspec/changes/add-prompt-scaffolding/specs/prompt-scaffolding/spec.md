@@ -72,7 +72,7 @@ An implementation file SHALL have the same path as its reference file and keep i
 - **THEN** `pool.py` defines both with the same signatures, a `pass` body each, and no line of their implementation
 
 ### Requirement: Python stubs without an LLM
-When the kata's language is Python and every reference file is Python that parses, the system SHALL build the stubs itself from the syntax tree, with no stubs request: each function, class and method keeps its decorators, signature and docstring, and its body becomes `pass`; imports, a leading PEP 723 block, and module-level names that an annotation, default or base uses SHALL stay, and everything else SHALL go. Otherwise the stubs request SHALL be made.
+When the kata's language is Python and every reference file is Python that parses, the system SHALL build the stubs itself from the syntax tree, with no stubs request: each function, class and method keeps its decorators, signature and docstring, and its body becomes `pass`; imports, module-level variables and a leading PEP 723 block SHALL stay, and everything else SHALL go. Otherwise the stubs request SHALL be made.
 
 #### Scenario: Python reference
 - **WHEN** a Python prompt's reference defines `def f(x: int) -> int` with a docstring

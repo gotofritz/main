@@ -57,6 +57,8 @@ import threading
 from collections.abc import Iterable
 import httpx
 Urls = Iterable[str]
+TIMEOUT = 5
+_local = threading.local()
 
 def session() -> httpx.Client:
     """One client per thread."""
@@ -81,17 +83,21 @@ class Pool:
 
 
 def test_signatures_and_docstrings_stay_bodies_go() -> None:
-    """Every def keeps its signature and docstring; bodies, constants and main go."""
+    """Every def keeps its signature and docstring; variables stay; bodies and main go."""
     assert python_stub(REFERENCE) == EXPECTED
 
 
-def test_names_a_signature_needs_are_kept() -> None:
-    """A module-level name used in an annotation stays; others go."""
-    stub = python_stub("A = int\nB = 2\n\ndef f(x: A) -> None:\n    return B\n")
+def test_module_level_variables_are_kept() -> None:
+    """Every module-level assignment stays, used in a signature or not; other code goes."""
+    stub = python_stub(
+        "A = int\nB: int = 2\nC, D = 1, 2\nprint(B)\n\ndef f(x: A) -> None:\n    return B\n"
+    )
 
     assert stub is not None
     assert "A = int" in stub
-    assert "B = 2" not in stub
+    assert "B: int = 2" in stub
+    assert "C, D = (1, 2)" in stub
+    assert "print" not in stub
 
 
 def test_not_python_gives_none() -> None:

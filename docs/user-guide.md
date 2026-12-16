@@ -242,7 +242,8 @@ answer each within its timeout:
    kata, a short summary that the next three work from;
 2. the **stubs**, from the brief and your solution. For Python, miyagi
    builds them itself from your solution's syntax tree, with no question:
-   your signatures and docstrings stay, bodies become `pass`. A docstring on
+   your imports, module-level variables, signatures and docstrings stay,
+   bodies become `pass`. A docstring on
    each function of your solution is what tells the practiser what it is for;
 3. the **tests**, from the brief, your solution and the stubs;
 4. the **finished `PROMPT.md`**, from the brief, your notes, the stubs and the
