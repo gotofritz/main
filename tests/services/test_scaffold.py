@@ -161,7 +161,7 @@ def test_complete_writes_tests_prompt_and_stub_and_keeps_the_notes(ctx: Ctx, she
     assert (shell / "pool.sh").read_text() == "# print done\n"
     assert (shell / ".reference/NOTES.md").read_text() == NOTES
     assert done.written == ["PROMPT.md", "test.sh", "pool.sh"]
-    assert (done.passed, done.vacuous, done.retried) == (True, False, False)
+    assert (done.passed, done.vacuous) == (True, False)
     brief, stub, tests, prompt = (call.messages[0]["content"] for call in fake.calls)
     assert [call.schema["required"] for call in fake.calls] == [
         ["brief"],
@@ -238,26 +238,14 @@ def test_tests_that_pass_without_the_solution_are_flagged(ctx: Ctx, shell: Path)
     assert (done.passed, done.vacuous) == (True, True)
 
 
-def test_failing_tests_get_one_retry_with_the_output(ctx: Ctx, shell: Path) -> None:
-    """Tests that fail with the reference go back once, with what the run printed; only tests."""
-    fake = FakeProvider([BRIEF, STUB, BROKEN, PROMPT, TESTS])
-
-    done = complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
-
-    assert (done.passed, done.retried) == (True, True)
-    assert len(fake.calls) == 5
-    assert fake.calls[4].schema["required"] == ["tests"]
-    assert "boom" in fake.calls[4].messages[-1]["content"]
-    assert (shell / "test.sh").read_text() == "sh pool.sh | grep -qx done\n"
-
-
-def test_tests_that_fail_twice_are_kept_and_reported(ctx: Ctx, shell: Path) -> None:
-    """After the retry, the last files stay and the output is reported."""
-    fake = FakeProvider([BRIEF, STUB, BROKEN, PROMPT, BROKEN])
+def test_failing_tests_are_kept_and_reported(ctx: Ctx, shell: Path) -> None:
+    """Tests that fail with the reference are kept and reported; nothing is asked again."""
+    fake = FakeProvider([BRIEF, STUB, BROKEN, PROMPT])
 
     done = complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
 
     assert not done.passed
+    assert len(fake.calls) == 4
     assert "boom" in done.output
     assert (shell / "test.sh").read_text() == "echo boom; exit 1\n"
 
@@ -283,27 +271,27 @@ def test_tests_that_fail_twice_are_kept_and_reported(ctx: Ctx, shell: Path) -> N
 def test_unusable_answers_change_nothing(
     ctx: Ctx, shell: Path, before: list[dict[str, object]], bad: dict[str, object], problem: str
 ) -> None:
-    """A bad path or shape gets one retry, then a one-line error, and nothing is written."""
-    fake = FakeProvider([*before, bad, bad])
+    """A bad path or shape is a one-line error at once, and nothing is written."""
+    fake = FakeProvider([*before, bad])
 
     with pytest.raises(MiyagiError, match=problem):
         complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
 
-    assert len(fake.calls) == len(before) + 2
+    assert len(fake.calls) == len(before) + 1
     assert (shell / "PROMPT.md").read_text() == NOTES
     assert not (shell / ".reference/NOTES.md").exists()
     assert not (shell / "test.sh").exists()
     assert not (shell / "pool.sh").exists()
 
 
-def test_an_answer_that_is_not_json_is_retried(ctx: Ctx, shell: Path) -> None:
-    """An unusable answer from the provider counts like a bad shape."""
-    fake = FakeProvider([UnusableAnswerError("the answer is not JSON", raw="nope"), *GOOD])
+def test_an_answer_that_is_not_json_is_not_retried(ctx: Ctx, shell: Path) -> None:
+    """An unusable answer from the provider stops at once, with the provider's reason."""
+    fake = FakeProvider([UnusableAnswerError("the answer is not JSON", raw="nope")])
 
-    done = complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
+    with pytest.raises(MiyagiError, match="brief answer could not be used: the answer is not JSON"):
+        complete_prompt(ctx, "sh/pool", 1, 1, provider=fake, timeout_s=30)
 
-    assert done.passed
-    assert fake.calls[1].messages[1] == {"role": "assistant", "content": "nope"}
+    assert len(fake.calls) == 1
 
 
 def test_earlier_prompts_reach_the_brief_only(ctx: Ctx, concurrency: Path) -> None:
@@ -312,7 +300,7 @@ def test_earlier_prompts_reach_the_brief_only(ctx: Ctx, concurrency: Path) -> No
     (prompt.path / "PROMPT.md").write_text("- notes for two\n")
     (prompt.path / ".reference/thread_local.py").write_text("LOCAL = 1\n")
     unusable = UnusableAnswerError("x", raw="")
-    fake = FakeProvider([BRIEF, unusable, unusable])  # Python: no stubs request
+    fake = FakeProvider([BRIEF, unusable])  # Python: no stubs request
 
     with pytest.raises(MiyagiError):
         complete_prompt(ctx, "python/concurrency", 1, 2, provider=fake, timeout_s=30)

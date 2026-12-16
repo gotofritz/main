@@ -7,7 +7,6 @@ and checks them against the reference. Small requests keep slow local models
 inside their timeout.
 """
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -49,7 +48,6 @@ NOTES = "NOTES.md"
 PEP_723 = "# /// script\n# dependencies = []\n# ///\n\n"
 PROMPT_VERSION = "v1"
 PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
-ATTEMPTS = 2
 FILES_SCHEMA = {
     "type": "array",
     "items": {
@@ -90,7 +88,6 @@ class Completed:
     vacuous: bool
     """The tests pass with the stubs too, so they do not need the solution."""
     output: str
-    retried: bool
 
 
 def placeholder_prompt(slug: str) -> str:
@@ -218,21 +215,6 @@ def complete_prompt(
     written = _write(prompt.path, {**finished, **tests, **stubs})
     current = _reload(ctx, address, step_index, prompt_index)
     result = run_prompt(kata, step, current, timeout_s=timeout_s)
-    retried = not result.passed
-    if retried:
-        feedback = (
-            "The tests fail with the reference solution. The test run printed:\n\n"
-            f"{result.output}\nAnswer again with the tests fixed."
-        )
-        again = [
-            *tests_request,
-            {"role": "assistant", "content": json.dumps(tests)},
-            _user(feedback),
-        ]
-        tests = _ask(provider, "tests", again, names)
-        _write(prompt.path, tests)
-        current = _reload(ctx, address, step_index, prompt_index)
-        result = run_prompt(kata, step, current, timeout_s=timeout_s)
     with_stubs = run_prompt(kata, step, current, timeout_s=timeout_s, with_reference=False)
     return Completed(
         prompt=current,
@@ -240,7 +222,6 @@ def complete_prompt(
         passed=result.passed,
         vacuous=result.passed and with_stubs.passed,
         output=result.output,
-        retried=retried,
     )
 
 
@@ -259,20 +240,15 @@ def _python_stubs(kata: Kata, references: list[tuple[str, str]]) -> dict[str, ob
 def _ask(
     provider: Provider, key: str, messages: list[Message], references: set[str]
 ) -> dict[str, object]:
-    """One request for `key`, with one retry on an answer that cannot be used."""
+    """One request for `key`; an answer that cannot be used stops everything, unretried."""
     system = (PROMPTS_DIR / f"complete-{key}-{PROMPT_VERSION}.md").read_text()
-    problems: list[str] = []
-    for _ in range(ATTEMPTS):
-        try:
-            answer = provider.complete(system=system, messages=messages, schema=SCHEMAS[key])
-            raw = json.dumps(answer, indent=2)
-            problems = _problems(answer, key, references)
-        except UnusableAnswerError as error:
-            raw, problems = error.raw, [str(error)]
-        if not problems:
-            return {key: answer[key]}  # anything else the model added is dropped
-        feedback = "That answer could not be used:\n" + "".join(f"- {p}\n" for p in problems)
-        messages = [*messages, {"role": "assistant", "content": raw}, _user(feedback)]
+    try:
+        answer = provider.complete(system=system, messages=messages, schema=SCHEMAS[key])
+        problems = _problems(answer, key, references)
+    except UnusableAnswerError as error:
+        problems = [str(error)]
+    if not problems:
+        return {key: answer[key]}  # anything else the model added is dropped
     more = f" (and {len(problems) - 1} more)" if len(problems) > 1 else ""
     raise MiyagiError(
         f"the {provider.label} {key} answer could not be used: {problems[0]}{more}; "

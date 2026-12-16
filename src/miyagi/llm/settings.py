@@ -15,7 +15,7 @@ base_url = "http://127.0.0.1:8080/v1"
 """
 
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 import httpx2
@@ -118,6 +118,7 @@ def make_provider(
     *,
     env: Mapping[str, str],
     transport: httpx2.BaseTransport | None = None,
+    log: Callable[[str], None] | None = None,
 ) -> Provider:
     """The provider the settings describe, with its key from `env`; sends nothing."""
     key = None
@@ -131,7 +132,11 @@ def make_provider(
     if settings.kind == "anthropic":
         assert key is not None  # anthropic always has a key_env
         return AnthropicProvider(
-            model=settings.model, api_key=key, timeout_s=settings.timeout_s, transport=transport
+            model=settings.model,
+            api_key=key,
+            timeout_s=settings.timeout_s,
+            transport=transport,
+            log=log,
         )
     assert settings.base_url is not None  # checked when parsed
     return OpenAICompatibleProvider(
@@ -140,6 +145,7 @@ def make_provider(
         api_key=key,
         timeout_s=settings.timeout_s,
         transport=transport,
+        log=log,
     )
 
 

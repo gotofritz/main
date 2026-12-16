@@ -98,8 +98,7 @@ finished `PROMPT.md`, which never sees the reference. Your notes
 are kept in `.reference/NOTES.md`; running `complete` again starts from them.
 
 Then it checks the result in a scratch folder: the tests must pass with your
-reference (if not, the model gets one more try at the tests, with the test
-output) and should
+reference (if not, the output is shown; nothing is asked again) and should
 fail with the stubs (if not, you get a warning: the tests do not need the
 solution). `verify` and these checks are the only times miyagi runs code: the
 kata's own tests against its own references, never your practice work.

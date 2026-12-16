@@ -91,8 +91,10 @@ references up to and including this prompt (must pass), and with this
 prompt's implementation files in place of its reference (should fail). Passing without the reference
 means the tests do not exercise what the prompt asks for: a warning, not an
 error, because a prompt that only refactors can legitimately keep the tests
-green. A failure with the reference gets one retry with the test output fed
-back, the same shape as the validation retry in PR 6.
+green. Nothing is retried, neither a failure with the reference nor an answer
+that cannot be used: with a slow local model a retry doubles a wait of
+minutes, and running `complete` again is the author's call. `--verbose`
+shows each request and the raw reply instead.
 
 ### Reuse from PR 6
 

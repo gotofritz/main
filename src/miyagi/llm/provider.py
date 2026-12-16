@@ -54,3 +54,11 @@ def parse_json(text: str) -> dict[str, object]:
     if not isinstance(answer, dict):
         raise UnusableAnswerError("the answer is not a JSON object", raw=text)
     return answer
+
+
+def request_summary(label: str, *, system: str, messages: list[Message], schema: Schema) -> str:
+    """One line for `--verbose`: who is asked for what, and how big the request is."""
+    asked = schema.get("required", "an answer")
+    size = len(system) + sum(len(m["content"]) for m in messages)
+    count = f"{len(messages)} message{'s' if len(messages) != 1 else ''}"
+    return f"-> {label}: asking for {asked}, {count}, {size} characters"

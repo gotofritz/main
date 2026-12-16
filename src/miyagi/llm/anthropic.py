@@ -1,9 +1,19 @@
 """Anthropic's API through the official SDK, with structured output."""
 
+import time
+from collections.abc import Callable
+
 import anthropic
 import httpx2
 
-from miyagi.llm.provider import Message, ProviderError, Schema, UnusableAnswerError, parse_json
+from miyagi.llm.provider import (
+    Message,
+    ProviderError,
+    Schema,
+    UnusableAnswerError,
+    parse_json,
+    request_summary,
+)
 
 # Room for a whole kata; streaming keeps long answers clear of HTTP timeouts.
 MAX_TOKENS = 64000
@@ -19,6 +29,7 @@ class AnthropicProvider:
         api_key: str,
         timeout_s: float,
         transport: httpx2.BaseTransport | None = None,
+        log: Callable[[str], None] | None = None,
     ) -> None:
         self.model = model
         self.label = f"anthropic {model}"
@@ -29,11 +40,14 @@ class AnthropicProvider:
             max_retries=0,
             http_client=anthropic.DefaultHttpxClient(transport=transport) if transport else None,
         )
+        self._log = log or (lambda _: None)
 
     def complete(
         self, *, system: str, messages: list[Message], schema: Schema
     ) -> dict[str, object]:
         """Ask for an answer matching `schema`."""
+        self._log(request_summary(self.label, system=system, messages=messages, schema=schema))
+        started = time.monotonic()
         try:
             with self._client.messages.stream(
                 model=self.model,
@@ -53,6 +67,7 @@ class AnthropicProvider:
                 f"{self.label} refused the request: {error.status_code} {error.message}"
             ) from None
         text = "".join(block.text for block in message.content if block.type == "text")
+        self._log(f"<- {message.stop_reason} after {time.monotonic() - started:.0f} s:\n{text}")
         if message.stop_reason in ("max_tokens", "refusal"):
             raise UnusableAnswerError(
                 f"{self.label} stopped early: {message.stop_reason}", raw=text

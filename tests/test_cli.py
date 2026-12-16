@@ -479,6 +479,13 @@ def test_prompt_add_and_complete(
     assert "PROMPT.md, test.sh, workers.sh" in completed.out
     assert "tests pass with the reference and fail with the stubs" in completed.out
     assert "print done" in seen[0]
+    assert "-> openai-compatible" not in completed.err
+
+    verbose = run("prompt", "complete", "2", "--verbose", transport=completions(answer))
+    assert verbose.code == 0, verbose.err
+    assert "asking for ['brief']" in verbose.err
+    assert "<- 200 after" in verbose.err
+    assert "workers.sh prints done" in verbose.err  # the server's reply, as sent
 
     lazy = {**answer, "implementation": [{"path": "workers.sh", "contents": "echo done\n"}]}
     warned = run("prompt", "complete", "sh/pool", "1", "2", transport=completions(lazy))

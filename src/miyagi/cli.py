@@ -172,6 +172,9 @@ def _parser() -> argparse.ArgumentParser:
     s = prompts.add_parser("complete", help="write tests, PROMPT.md and stubs: [<kata> <step>] <n>")
     s.add_argument("where", nargs="+", metavar="[<kata> <step>] <n>")
     s.add_argument("--timeout", type=float, default=120, help="seconds per test run, default 120")
+    s.add_argument(
+        "--verbose", action="store_true", help="print each request and the raw reply to stderr"
+    )
     p = command("verify", "run each prompt's tests against its reference, in a scratch folder")
     p.add_argument("kata")
     p.add_argument("--timeout", type=float, default=120, help="seconds per prompt, default 120")
@@ -503,7 +506,10 @@ def _prompt(ctx: Ctx, args: argparse.Namespace) -> int:
     from miyagi.llm.settings import make_provider, settings_for
 
     provider = make_provider(
-        settings_for(ctx.instance, "complete"), env=os.environ, transport=args.transport
+        settings_for(ctx.instance, "complete"),
+        env=os.environ,
+        transport=args.transport,
+        log=(lambda line: print(line, file=sys.stderr, flush=True)) if args.verbose else None,
     )
     print(f"Asking {provider.label}; this can take a minute.", file=sys.stderr)
     done = complete_prompt(

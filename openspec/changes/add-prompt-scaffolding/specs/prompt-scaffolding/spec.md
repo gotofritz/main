@@ -79,8 +79,15 @@ Completion SHALL make four requests in order, each asking for one part, so that 
 - **THEN** the provider is asked for the brief, the stubs (unless built without an LLM), the tests and the `PROMPT.md`, in that order
 
 #### Scenario: A part that cannot be used
-- **WHEN** the tests answer cannot be used, twice
+- **WHEN** the tests answer cannot be used
 - **THEN** the system names the tests answer, writes nothing, and exits non-zero
+
+### Requirement: Verbose completion
+`miyagi prompt complete --verbose` SHALL print to stderr, for each request, which part it asks for and how big it is, then the provider's reply exactly as received, with its status and how long it took.
+
+#### Scenario: A reply that cannot be read
+- **WHEN** the user runs `miyagi prompt complete 2 --verbose` and the server answers with something that is not a chat completion
+- **THEN** the server's reply is printed in full before the error
 
 ### Requirement: What the provider sees
 The brief request SHALL hold the kata's title, language and test command, the step's starter files, every earlier prompt's `PROMPT.md`, files and references, and this prompt's notes and reference. Later requests SHALL hold the brief plus: for stubs, the reference; for tests, the test command, reference and stubs; for `PROMPT.md`, the notes, stubs and tests, never the reference. No request SHALL hold anything from `work/` or the practice history.
@@ -90,7 +97,7 @@ The brief request SHALL hold the kata's title, language and test command, the st
 - **THEN** the brief request holds prompt 1's `PROMPT.md`, tests and reference, and prompt 2's notes and reference, and the later requests hold none of prompt 1
 
 ### Requirement: Completed prompts are checked
-After writing, the system SHALL verify the prompt as `miyagi verify` does, and SHALL also run its tests with the prompt's implementation files instead of its reference (earlier prompts' references in place). It SHALL report a failure with the test output, and SHALL warn when the tests pass without the reference, since they then check nothing new. When the tests fail with the reference, it SHALL repeat the tests request once with the failure output before reporting.
+After writing, the system SHALL verify the prompt as `miyagi verify` does, and SHALL also run its tests with the prompt's implementation files instead of its reference (earlier prompts' references in place). It SHALL report a failure with the test output, and SHALL warn when the tests pass without the reference, since they then check nothing new. Nothing SHALL be asked again: a slow local model would double the wait.
 
 #### Scenario: Tests pass only with the solution
 - **WHEN** the returned tests pass with the reference and fail with the implementation files
@@ -101,8 +108,8 @@ After writing, the system SHALL verify the prompt as `miyagi verify` does, and S
 - **THEN** the system keeps the files and warns that the tests do not need the solution
 
 #### Scenario: Tests that fail
-- **WHEN** the returned tests fail with the reference, and again after one retry
-- **THEN** the system keeps the last files, shows the test output, and exits non-zero
+- **WHEN** the returned tests fail with the reference
+- **THEN** the system keeps the files, shows the test output, and exits non-zero
 
 ### Requirement: Verify references
 `miyagi verify <kata>` SHALL, for each prompt of each step in order, copy the starter files, the tests and the reference implementation of that and earlier prompts into a scratch folder, run the kata's test command there with a timeout, and report pass or fail per prompt (a step of one prompt reports as the step). A prompt without a reference SHALL fail. It SHALL never touch the workspace or the history.

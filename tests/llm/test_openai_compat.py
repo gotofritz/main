@@ -14,7 +14,9 @@ SCHEMA = {"type": "object"}
 Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
-def provider(handler: Handler, *, api_key: str | None = None) -> OpenAICompatibleProvider:
+def provider(
+    handler: Handler, *, api_key: str | None = None, log: Callable[[str], None] | None = None
+) -> OpenAICompatibleProvider:
     """A provider whose HTTP requests go to `handler`."""
     return OpenAICompatibleProvider(
         model="local-model",
@@ -22,6 +24,7 @@ def provider(handler: Handler, *, api_key: str | None = None) -> OpenAICompatibl
         api_key=api_key,
         timeout_s=20,
         transport=httpx2.MockTransport(handler),
+        log=log,
     )
 
 
@@ -117,3 +120,17 @@ def test_unusable_answers_keep_the_raw_text(response: httpx2.Response, message: 
         provider(lambda _: response).complete(system="s", messages=[], schema=SCHEMA)
 
     assert caught.value.raw
+
+
+def test_verbose_logs_the_request_and_the_raw_reply() -> None:
+    """With a log, each request is summarised and the server's reply is shown as sent."""
+    lines: list[str] = []
+    reply = answer('{"ok": true}')
+
+    provider(lambda _: reply, log=lines.append).complete(
+        system="sys", messages=[{"role": "user", "content": "hello"}], schema=SCHEMA
+    )
+
+    assert "1 message" in lines[0]
+    assert "200" in lines[1]
+    assert reply.text in lines[1]

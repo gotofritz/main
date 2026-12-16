@@ -24,3 +24,4 @@
 - [x] 4.3 Python reference placeholders start with PEP 723 inline script metadata
 - [x] 4.4 Split `prompt complete` into four requests (brief, stubs, tests, PROMPT.md), each with its own system prompt and retry; a failing-tests retry repeats only the tests request
 - [x] 4.5 Python stubs built with `ast` (`services/stubs.py`), skipping the stubs request
+- [x] 4.6 No retries in `prompt complete`; `--verbose` prints each request and the raw reply

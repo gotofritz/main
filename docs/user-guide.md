@@ -249,14 +249,16 @@ prompt folder:
 
 Your notes are kept in `.reference/NOTES.md`, where the practiser never sees
 them. Running `complete` again starts from those notes, not from the finished
-`PROMPT.md`, so you can retry as often as you like. It refuses to run while
+`PROMPT.md`, so you can run it as often as you like. `--verbose` prints each
+question and the LLM's raw answer to stderr, with how long it took: useful
+when a local model is slow or answers something miyagi cannot read. It refuses to run while
 the placeholders are unchanged.
 
 Then miyagi runs the tests in a scratch folder, twice:
 
-- **with your solution**: they must pass. If they do not, the LLM gets one
-  more try at the tests with the test output; if that fails too, the files stay and the
-  output is shown, and the command exits non-zero.
+- **with your solution**: they must pass. If they do not, the files stay,
+  the test output is shown, and the command exits non-zero. Nothing is
+  asked again: run `complete` again, or fix the tests by hand.
 - **with the stub**: they should fail. If they pass, you get a warning: the
   tests do not need the solution, so they check nothing new.
 
@@ -440,7 +442,7 @@ options.
 | `mv <kata> <new>` | move or rename a kata |
 | `rm <kata>` | delete a kata, keeping its history |
 | `prompt add` | add a prompt with placeholders |
-| `prompt complete` | write tests, `PROMPT.md` and a stub with an LLM |
+| `prompt complete` | write tests, `PROMPT.md` and a stub with an LLM (`--verbose` shows the raw answers) |
 | `verify <kata>` | run every prompt's tests against its reference |
 | `llm check` | try each configured LLM |
 | `start <kata>` | start or continue a kata |
