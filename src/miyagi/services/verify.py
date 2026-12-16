@@ -32,15 +32,18 @@ def verify(ctx: Ctx, address: str, *, timeout_s: float = TIMEOUT_S) -> list[Step
     if not kata.test_command:
         raise MiyagiError(f"{kata.address} has no test command; set test_command in kata.toml")
     return [
-        _verify_prompt(kata, step, prompt, timeout_s=timeout_s)
+        run_prompt(kata, step, prompt, timeout_s=timeout_s)
         for step in kata.steps
         for prompt in step.prompts
     ]
 
 
-def _verify_prompt(kata: Kata, step: Step, prompt: Prompt, *, timeout_s: float) -> StepResult:
+def run_prompt(
+    kata: Kata, step: Step, prompt: Prompt, *, timeout_s: float, with_reference: bool = True
+) -> StepResult:
+    """Run the prompt's tests with its and earlier references, or with its own files only."""
     slug = step.slug if len(step.prompts) == 1 else f"{step.slug}/{prompt.slug}"
-    if not prompt.reference_files():
+    if with_reference and not prompt.reference_files():
         return StepResult(step.index, slug, passed=False, output="no reference implementation")
     skip = shutil.ignore_patterns(REFERENCE, PROMPTS)
     with tempfile.TemporaryDirectory(prefix="miyagi-verify-") as scratch:
@@ -49,6 +52,8 @@ def _verify_prompt(kata: Kata, step: Step, prompt: Prompt, *, timeout_s: float) 
             last = prompt.index if earlier.index == step.index else len(earlier.prompts)
             for done_prompt in earlier.prompts[:last]:
                 shutil.copytree(done_prompt.path, scratch, ignore=skip, dirs_exist_ok=True)
+                if done_prompt == prompt and not with_reference:
+                    continue
                 if (done_prompt.path / REFERENCE).is_dir():
                     shutil.copytree(done_prompt.path / REFERENCE, scratch, dirs_exist_ok=True)
         try:

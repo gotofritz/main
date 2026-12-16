@@ -8,7 +8,7 @@ import pytest
 
 from miyagi import MiyagiError
 from miyagi.services import Ctx
-from miyagi.services.verify import verify
+from miyagi.services.verify import run_prompt, verify
 
 MakeKata = Callable[..., Path]
 # Passes when answer.txt says "ok"; shows what it found.
@@ -105,3 +105,15 @@ def test_each_prompt_is_verified_on_top_of_the_ones_before(
         (1, "threads/local", False),
     ]
     assert results[1].output == "no reference implementation"
+
+
+def test_run_a_prompt_without_its_reference(ctx: Ctx, make_kata: MakeKata) -> None:
+    """With its own files only, step 2 sees step 1's reference but not its own."""
+    tiny(make_kata, references={"01-one": "ok", "02-two": "ok"})
+    kata = ctx.kata("sh/tiny")
+    step = kata.steps[1]
+
+    result = run_prompt(kata, step, step.prompts[0], timeout_s=30, with_reference=False)
+
+    assert not result.passed
+    assert result.output.startswith("no")
