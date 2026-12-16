@@ -8,7 +8,7 @@ the reference and the user's current files can nudge without spoiling, in
 real time, while the timer runs.
 
 Builds on `add-kata-orchestrator` (attempts, workspace, hidden references)
-and `add-kata-generation` (the `hint` provider).
+and `add-prompt-scaffolding` (the `hint` provider).
 
 ## What Changes
 
