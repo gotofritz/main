@@ -58,12 +58,26 @@ instance from anywhere.
 
 ## Write a kata
 
-### Size
+### Steps and prompts
 
-A kata is meant for one sitting of about 20 to 30 minutes: read a prompt,
-write code, run the tests, move on to the next prompt. If it is bigger,
-either split it into **steps**, each a sitting of that size, or keep it as one
-step and stop when your timebox runs out (`park` keeps your place).
+A kata is made of three levels:
+
+- **Steps are required.** Every kata has at least one step, and a new kata
+  starts with one. A step is one sitting of about 20 to 30 minutes: you start
+  it, work, and finish it with an outcome. Most katas need only one step. Add
+  more only when the kata is too big for one sitting, so that each step is a
+  sitting of its own; or keep one step and stop when your timebox runs out
+  (`park` keeps your place).
+- **Prompts are optional.** A step holds either a single `PROMPT.md`, which
+  is the whole task for that sitting, or a `prompts/` folder of several short
+  prompts done in order within the same sitting: read a prompt, write code,
+  run its tests, move on to the next. Use prompts when a sitting has natural
+  stages; a single `PROMPT.md` is fine otherwise.
+- **Each prompt** (or the single `PROMPT.md`) comes with its tests, any
+  starter files, and a hidden reference solution.
+
+So the smallest kata is one step with one `PROMPT.md`, which is what
+`miyagi new` makes.
 
 ### Create it
 
