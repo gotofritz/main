@@ -3,6 +3,7 @@
 ## Read First
 
 - `README.md` — project overview
+- `docs/user-guide.md` — how to use the app
 - The Architecture section below
 - `openspec/specs/` — what the app does today; `openspec/changes/` — what is
   proposed, applied in order: `add-kata-generation`, `add-kata-hints`
@@ -192,6 +193,9 @@ lower case and the issue number are still up to you.
 - Avoid unrelated refactors
 - Include tests for behavior changes
 - Update relevant docs
+- Keep `docs/user-guide.md` current: a PR that changes what a user sees or
+  does (a command, an option, a default, a page, the kata format) updates the
+  guide in the same PR
 - Ensure CI passes
 
 ## Code Standards
