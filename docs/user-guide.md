@@ -249,7 +249,7 @@ the log corrects the schedule.
 ## The web UI
 
 ```bash
-miyagi serve [--port 8765]
+miyagi serve [--port 7531]
 ```
 
 Open the address it prints. The web UI shows the same katas, practice
