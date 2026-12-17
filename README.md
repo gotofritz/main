@@ -35,7 +35,7 @@ miyagi new python/fizzbuzz --language python --test-command pytest \
 miyagi step add python/fizzbuzz evaluate      # or --at 1 for a position
 miyagi step mv python/fizzbuzz 2 1            # renumbers the others
 miyagi step rm python/fizzbuzz 2              # a kata keeps at least one step
-miyagi check                                  # report broken definitions
+miyagi source-check                           # report broken definitions
 miyagi list [skillset]                        # katas, practice and schedule
 miyagi show python/fizzbuzz
 miyagi mv python/fizzbuzz rust/fizzbuzz       # history follows the kata's id
@@ -78,7 +78,7 @@ from:
 miyagi prompt add python/concurrency 1 thread-local   # or `prompt add thread-local` inside the step
 # write .reference/thread_local.py and rough bullet points in PROMPT.md
 miyagi prompt complete python/concurrency 1 2         # or `prompt complete 2` inside the step
-miyagi verify python/concurrency [--timeout 120]      # every prompt's tests against its reference
+miyagi source-verify python/concurrency [--timeout 120]      # every prompt's tests against its reference
 ```
 
 `prompt add` makes `prompts/NN-<slug>/` with placeholders: `PROMPT.md`, an
@@ -100,7 +100,7 @@ are kept in `.reference/NOTES.md`; running `complete` again starts from them.
 Then it checks the result in a scratch folder: the tests must pass with your
 reference (if not, the output is shown; nothing is asked again) and should
 fail with the stubs (if not, you get a warning: the tests do not need the
-solution). `verify` and these checks are the only times miyagi runs code: the
+solution). `source-verify` and these checks are the only times miyagi runs code: the
 kata's own tests against its own references, never your practice work.
 
 #### Providers

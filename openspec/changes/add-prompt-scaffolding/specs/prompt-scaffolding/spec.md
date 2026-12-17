@@ -39,7 +39,7 @@ A new Python reference file SHALL start with inline script metadata (PEP 723) li
 - **THEN** `.reference/thread_local.py` starts with a `# /// script` block holding `dependencies = []`
 
 ### Requirement: Python dependencies reach the tests
-For a Python kata whose test command starts with `pytest`, wherever miyagi runs or shows the test command (`verify`, the checks of `prompt complete`, `start` and `advance`), it SHALL run it as `uv run --with pytest --with <dependency> … <test command>`, with the dependencies of the PEP 723 blocks in the reference files of this prompt and every earlier one. Without such dependencies, or with any other test command, the command SHALL be used as written.
+For a Python kata whose test command starts with `pytest`, wherever miyagi runs or shows the test command (`source-verify`, the checks of `prompt complete`, `start` and `advance`), it SHALL run it as `uv run --with pytest --with <dependency> … <test command>`, with the dependencies of the PEP 723 blocks in the reference files of this prompt and every earlier one. Without such dependencies, or with any other test command, the command SHALL be used as written.
 
 #### Scenario: A reference that needs httpx
 - **WHEN** a Python prompt's reference starts with a PEP 723 block listing `httpx`, and the kata's test command is `pytest`
@@ -119,7 +119,7 @@ The brief request SHALL hold the kata's title, language and test command, the st
 - **THEN** the brief request holds prompt 1's `PROMPT.md`, tests and reference, and prompt 2's notes and reference, and the later requests hold none of prompt 1
 
 ### Requirement: Completed prompts are checked
-After writing, the system SHALL verify the prompt as `miyagi verify` does, and SHALL also run its tests with the prompt's implementation files instead of its reference (earlier prompts' references in place). It SHALL report a failure with the test output, and SHALL warn when the tests pass without the reference, since they then check nothing new. Nothing SHALL be asked again: a slow local model would double the wait.
+After writing, the system SHALL verify the prompt as `miyagi source-verify` does, and SHALL also run its tests with the prompt's implementation files instead of its reference (earlier prompts' references in place). It SHALL report a failure with the test output, and SHALL warn when the tests pass without the reference, since they then check nothing new. Nothing SHALL be asked again: a slow local model would double the wait.
 
 #### Scenario: Tests pass only with the solution
 - **WHEN** the returned tests pass with the reference and fail with the implementation files
@@ -134,7 +134,7 @@ After writing, the system SHALL verify the prompt as `miyagi verify` does, and S
 - **THEN** the system keeps the files, shows the test output, and exits non-zero
 
 ### Requirement: Verify references
-`miyagi verify <kata>` SHALL, for each prompt of each step in order, copy the starter files, the tests and the reference implementation of that and earlier prompts into a scratch folder, run the kata's test command there with a timeout, and report pass or fail per prompt (a step of one prompt reports as the step). A prompt without a reference SHALL fail. It SHALL never touch the workspace or the history.
+`miyagi source-verify <kata>` SHALL, for each prompt of each step in order, copy the starter files, the tests and the reference implementation of that and earlier prompts into a scratch folder, run the kata's test command there with a timeout, and report pass or fail per prompt (a step of one prompt reports as the step). A prompt without a reference SHALL fail. It SHALL never touch the workspace or the history.
 
 #### Scenario: All pass
 - **WHEN** every prompt's reference passes its tests

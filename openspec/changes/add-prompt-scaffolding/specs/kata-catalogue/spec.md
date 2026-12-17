@@ -17,7 +17,7 @@ Skillset, kata, step and prompt slug names SHALL be lower-case kebab-case (`[a-z
 
 #### Scenario: Invalid prompt folder
 - **WHEN** a step holds `prompts/Pool/`
-- **THEN** `miyagi check` reports it with the naming rule
+- **THEN** `miyagi source-check` reports it with the naming rule
 
 ### Requirement: Step contents
 A step SHALL be one sitting of practice, meant to take about 20–30 minutes, made of prompts in order; a kata that fits in one sitting SHALL have a single step. Its prompts SHALL be folders `prompts/<NN>-<slug>/`, taken in the order of `NN`. Other files in the step SHALL be starter files for the whole step. A step with no prompt folders SHALL be valid, with no prompts yet.
@@ -32,7 +32,7 @@ A step SHALL be one sitting of practice, meant to take about 20–30 minutes, ma
 
 #### Scenario: Both forms
 - **WHEN** a step folder holds a `PROMPT.md` of its own, outside `prompts/`
-- **THEN** `miyagi check` reports the step, saying the file belongs in `prompts/NN-<slug>/`, and the kata is skipped as invalid
+- **THEN** `miyagi source-check` reports the step, saying the file belongs in `prompts/NN-<slug>/`, and the kata is skipped as invalid
 
 #### Scenario: Step without prompts
 - **WHEN** `steps/02-evaluate/` is empty, or holds an empty `prompts/`
@@ -64,17 +64,24 @@ The system SHALL add a step with no prompts yet, holding only `prompts/.gitkeep`
 - **WHEN** the user removes the only step of a kata
 - **THEN** the system refuses
 
+### Requirement: Prompt contents
+A prompt folder SHALL hold `PROMPT.md` (what to do), any starter files, its tests, and a `.reference/` folder with the reference implementation as it stands after that prompt. Only `PROMPT.md` is required.
+
+#### Scenario: Prompt without PROMPT.md
+- **WHEN** `prompts/02-thread-local/` holds tests but no `PROMPT.md`
+- **THEN** `miyagi source-check` reports the prompt and the kata is skipped as invalid
+
 ### Requirement: Check definitions
-`miyagi check` SHALL report every kata whose definition is invalid (unreadable or incomplete `kata.toml`, no steps, a prompt folder without `PROMPT.md`, a `PROMPT.md` outside `prompts/`, a duplicate id, a bad name) with the file at fault, and exit non-zero if any. Other commands SHALL skip an invalid kata with a warning rather than fail.
+`miyagi source-check` SHALL report every kata whose definition is invalid (unreadable or incomplete `kata.toml`, no steps, a prompt folder without `PROMPT.md`, a `PROMPT.md` outside `prompts/`, a duplicate id, a bad name) with the file at fault, and exit non-zero if any. Other commands SHALL skip an invalid kata with a warning rather than fail.
 
 #### Scenario: Missing prompt
 - **WHEN** `steps/02-evaluate/prompts/01-parse/` has no `PROMPT.md`
-- **THEN** `miyagi check` names that folder and exits with a non-zero status
+- **THEN** `miyagi source-check` names that folder and exits with a non-zero status
 
 ## ADDED Requirements
 
 ### Requirement: Keeping empty steps in git
-A step with no prompts made by miyagi SHALL hold `prompts/.gitkeep`. A `.gitkeep` SHALL never count as a file of a step or prompt, nor be copied to the workspace or a `verify` scratch folder.
+A step with no prompts made by miyagi SHALL hold `prompts/.gitkeep`. A `.gitkeep` SHALL never count as a file of a step or prompt, nor be copied to the workspace or a `source-verify` scratch folder.
 
 #### Scenario: Ignored
 - **WHEN** a step's `prompts/` and its prompt folder hold a `.gitkeep` and the user starts it

@@ -67,7 +67,7 @@ Easy to break, and not obvious from any one file:
 - **Instance and app stay apart.** Nothing the app needs at run time lives in
   an instance, and nothing about one instance lives in the app.
 - **A `.reference/` folder never leaves the definition** except through
-  `reveal` (and, as context, to the hint provider and `verify`). It is never
+  `reveal` (and, as context, to the hint provider and `source-verify`). It is never
   copied into `work/`, printed by `show`, or rendered by the web UI.
 - **Derived, never stored**: a run's outcome (its worst step) and duration
   (sum of its attempts), and a kata's box and due date (a fold over its
@@ -77,7 +77,7 @@ Easy to break, and not obvious from any one file:
 - **At most one active attempt** across all katas, and one run in progress
   per kata, enforced by partial unique indexes.
 - **Migrations are append-only.** Never edit one; add one.
-- **miyagi never runs the user's work.** The only code it runs is `verify`
+- **miyagi never runs the user's work.** The only code it runs is `source-verify`
   (a kata's references against its own tests, in a scratch folder). The only
   other program it runs is the terminal's own command (`cmux`), and only
   `terminal.py` knows about it; a failing one never fails a command.

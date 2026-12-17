@@ -171,8 +171,11 @@ def test_author_two_prompts_then_practise(
         (folder / ".reference" / f"{slug}.sh").write_text(f"echo {slug}\n")
         assert "fail with the stubs" in miyagi("prompt", "complete", "sh/workers", "1", str(n))
 
-    assert "All katas are valid" in miyagi("check")
-    assert miyagi("verify", "sh/workers") == "step 1 start/pool: pass\nstep 1 start/reset: pass\n"
+    assert "All katas are valid" in miyagi("source-check")
+    assert (
+        miyagi("source-verify", "sh/workers")
+        == "step 1 start/pool: pass\nstep 1 start/reset: pass\n"
+    )
     assert "Print `pool`." in miyagi("start", "sh/workers")
     work = root / "work" / "sh" / "workers"
     assert (work / "pool.sh").read_text() == "# print pool\n"

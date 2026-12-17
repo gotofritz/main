@@ -114,7 +114,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("kata")
     s.add_argument("position", type=int)
 
-    command("check", "report invalid kata definitions")
+    command("source-check", "report invalid kata definitions")
     p = command("list", "list katas with their practice and schedule")
     p.add_argument("skillset", nargs="?")
     p = command("show", "show a kata")
@@ -189,7 +189,9 @@ def _parser() -> argparse.ArgumentParser:
         ("--prompt", "the finished PROMPT.md"),
     ):
         s.add_argument(flag, action="store_true", help=f"only {part} (combine freely; none: all)")
-    p = command("verify", "run each prompt's tests against its reference, in a scratch folder")
+    p = command(
+        "source-verify", "run each prompt's tests against its reference, in a scratch folder"
+    )
     p.add_argument("kata")
     p.add_argument("--timeout", type=float, default=120, help="seconds per prompt, default 120")
     p = command("llm", "check the LLM providers")
@@ -615,7 +617,7 @@ def _llm(ctx: Ctx, args: argparse.Namespace) -> int:
 COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "new": _new,
     "step": _step,
-    "check": _check,
+    "source-check": _check,
     "list": _list,
     "show": _show,
     "mv": _mv,
@@ -637,6 +639,6 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "stats": _stats,
     "next": _next,
     "prompt": _prompt,
-    "verify": _verify,
+    "source-verify": _verify,
     "llm": _llm,
 }

@@ -6,7 +6,7 @@ Replaces `add-kata-generation`, whose one-shot generation of whole katas from
 a source produced katas that were off and took long conversations to fix.
 Builds on `add-step-prompts`: a step is a sitting made of ordered prompts,
 each with its `PROMPT.md`, tests and `.reference/`. PR 6 implemented
-`add-kata-generation`; its provider layer and `verify` carry over. See
+`add-kata-generation`; its provider layer and `source-verify` carry over. See
 proposal.md for the why and the two specs for the behaviour.
 
 ## Goals / Non-Goals
@@ -99,7 +99,7 @@ shows each request and the raw reply instead.
 ### Reuse from PR 6
 
 Kept: `llm/` (provider protocol, Anthropic via structured output, OpenAI-
-compatible over HTTP, settings, fake), `verify` (already per prompt), the
+compatible over HTTP, settings, fake), `source-verify` (already per prompt), the
 placeholder `settings.toml` from `init`, `llm check`. Removed: `sources/`,
 `services/generate.py`, its prompts, drafts and the `example` flag, and the
 `trafilatura` dependency. The job named `generate` becomes `complete`.
@@ -114,7 +114,7 @@ placeholder `settings.toml` from `init`, `llm check`. Removed: `sources/`,
 - [Local models still produce weak tests] → choose the provider per job;
   the check catches failing tests and vacuous ones.
 - [Running tests means running code] → only the author's own kata, on their
-  request, as `verify` already does.
+  request, as `source-verify` already does.
 
 ## Migration Plan
 

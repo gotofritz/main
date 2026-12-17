@@ -150,7 +150,7 @@ def test_catalogue_commands(run: Run, instance: Instance) -> None:
     assert shown.out.index("1. evaluate") < shown.out.index("2. start")
     assert "due now" in shown.out
 
-    assert run("check").code == 0
+    assert run("source-check").code == 0
     assert run("mv", "python/fizzbuzz", "rust/fizzbuzz").code == 0
     assert run("rm", "rust/fizzbuzz", "--yes").code == 0
     assert "fizzbuzz" not in run("list").out
@@ -187,7 +187,7 @@ def test_check_reports_problems(run: Run, make_kata: MakeKata, instance: Instanc
     make_kata("python/a", kata_id="k1", steps=("01-x", "02-evaluate"))
     (instance.katas_dir / "python/a/steps/02-evaluate/PROMPT.md").write_text("")
 
-    checked = run("check")
+    checked = run("source-check")
     listed = run("list")
 
     assert checked.code == 1
@@ -399,9 +399,9 @@ def test_verify_reports_each_step(run: Run, make_kata: MakeKata) -> None:
         (prompt / ".reference").mkdir()
         (prompt / ".reference" / "counter.sh").write_text(f"{word}=1\n")
 
-    passing = run("verify", "sh/count")
+    passing = run("source-verify", "sh/count")
     (path / "steps/02-late/prompts/01-late/.reference/counter.sh").write_text("early=1\n")
-    failing = run("verify", "sh/count", "--timeout", "30")
+    failing = run("source-verify", "sh/count", "--timeout", "30")
 
     assert passing.code == 0
     assert passing.out == "step 1 counter/counter: pass\nstep 2 late/late: pass\n"

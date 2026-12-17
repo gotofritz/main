@@ -41,7 +41,7 @@ class Ctx:
         for kata in self.katas():
             if (kata.skillset, kata.name) == (skillset, name):
                 return kata
-        raise MiyagiError(f"no kata {skillset}/{name}; `miyagi check` lists invalid ones")
+        raise MiyagiError(f"no kata {skillset}/{name}; `miyagi source-check` lists invalid ones")
 
 
 def open_ctx(instance: Instance, clock: Clock) -> Ctx:

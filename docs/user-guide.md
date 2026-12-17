@@ -156,7 +156,7 @@ the `NN-<slug>` names.
 ### Check it
 
 ```bash
-miyagi check                   # every problem in every kata, with its path
+miyagi source-check            # every problem in every kata, with its path
 miyagi show python/fizzbuzz    # details, steps, prompts and their files
 miyagi list [skillset]         # all katas with practice and schedule
 ```
@@ -208,7 +208,7 @@ command starts with `pytest`, miyagi runs it as `uv run --with pytest --with
 every earlier one. `start` and `advance` print the command to use as you
 practise. uv caches what it downloads (in `~/.cache/uv`), so even a big
 dependency such as `torch` is fetched once, not on every run; the first
-`verify` may need `--timeout 900` while it downloads. If you would rather keep
+`source-verify` may need `--timeout 900` while it downloads. If you would rather keep
 a heavy kata's packages in an environment of your own, set the kata's
 `test_command` to something like `uv run --project ~/envs/torch pytest`:
 miyagi adds dependencies only to a command that starts with `pytest`, and runs
@@ -283,10 +283,10 @@ LLM's, and git shows you the diff.
 ### Check the whole kata
 
 ```bash
-miyagi verify python/concurrency [--timeout 120]
+miyagi source-verify python/concurrency [--timeout 120]
 ```
 
-`verify` runs every prompt's tests with its reference and the earlier ones in
+`source-verify` runs every prompt's tests with its reference and the earlier ones in
 place, and reports pass or fail per prompt. With `prompt complete`, it is the
 only time miyagi runs code: the kata's own tests against its own solutions,
 never your practice work.
@@ -316,7 +316,7 @@ timeout = 600                     # local models can be slow
 ```
 
 `timeout` is how long miyagi waits for each answer from the LLM;
-`--timeout` on `prompt complete` and `verify` is how long the tests may run.
+`--timeout` on `prompt complete` and `source-verify` is how long the tests may run.
 
 **Local thinking models are slow.** A model such as Qwen3 reasons before it
 answers, which on a laptop can take minutes per question and push an answer
@@ -496,14 +496,14 @@ options.
 | `init [path]` | make an instance |
 | `new <kata>` | create a kata |
 | `step add\|mv\|rm` | add, move or remove a kata's steps |
-| `check` | report invalid kata definitions |
+| `source-check` | report invalid kata definitions |
 | `list [skillset]` | katas with their practice and schedule |
 | `show <kata>` | a kata's details, steps and prompts |
 | `mv <kata> <new>` | move or rename a kata |
 | `rm <kata>` | delete a kata, keeping its history |
 | `prompt add` | add a prompt with placeholders |
 | `prompt complete` | write the brief, stubs, tests and `PROMPT.md` with an LLM; `--brief`, `--stubs`, `--tests`, `--prompt` for only some; `--verbose` shows the raw answers |
-| `verify <kata>` | run every prompt's tests against its reference |
+| `source-verify <kata>` | run every prompt's tests against its reference |
 | `llm check` | try each configured LLM |
 | `start <kata>` | start or continue a kata |
 | `advance` | go on to the next prompt |
