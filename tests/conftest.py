@@ -7,6 +7,7 @@ from functools import partial
 from pathlib import Path
 
 import pytest
+from fakes import FakeTests
 
 from miyagi.clock import FixedClock
 from miyagi.instance import Instance, init_instance
@@ -74,8 +75,14 @@ def clock() -> FixedClock:
 
 
 @pytest.fixture
-def ctx(instance: Instance, clock: FixedClock) -> Iterator[Ctx]:
+def fake_tests() -> FakeTests:
+    """The practiser's tests, passing unless a test sets `code`."""
+    return FakeTests()
+
+
+@pytest.fixture
+def ctx(instance: Instance, clock: FixedClock, fake_tests: FakeTests) -> Iterator[Ctx]:
     """Ctx."""
-    context = open_ctx(instance, clock)
+    context = open_ctx(instance, clock, run_tests=fake_tests)
     yield context
     context.conn.close()

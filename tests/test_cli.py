@@ -12,6 +12,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
+from fakes import FakeTests
 
 from miyagi import cli
 from miyagi.clock import FixedClock
@@ -31,7 +32,10 @@ class Result:
 
 @pytest.fixture
 def run(
-    instance: Instance, clock: FixedClock, capsys: pytest.CaptureFixture[str]
+    instance: Instance,
+    clock: FixedClock,
+    capsys: pytest.CaptureFixture[str],
+    fake_tests: FakeTests,
 ) -> Callable[..., Result]:
     """Run `miyagi --root <instance> ...` in this process."""
 
@@ -45,6 +49,7 @@ def run(
             clock=clock,
             transport=transport,
             terminal=terminal or Plain(),
+            run_tests=fake_tests,
         )
         captured = capsys.readouterr()
         return Result(code, captured.out, captured.err)
@@ -593,3 +598,23 @@ def test_abandon_and_restart(run: Run, make_kata: MakeKata, instance: Instance) 
     assert "Started python/fizzbuzz step 1/2" in fresh.out
     assert not (instance.work_dir / "python/fizzbuzz/mine.py").exists()
     assert len(terminal.panes) == 1
+
+
+def test_test_runs_the_prompts_tests(
+    run: Run, make_kata: MakeKata, instance: Instance, fake_tests: FakeTests
+) -> None:
+    """`test` runs the Tests command in the workspace; `advance` and `done` need it green."""
+    make_kata("python/fizzbuzz", kata_id="k1")
+    assert run("test").code == 1
+    run("start", "python/fizzbuzz")
+
+    assert run("test").code == 0
+    assert fake_tests.runs == [("pytest", instance.work_dir / "python/fizzbuzz")]
+    fake_tests.code = 1
+    failing = run("test")
+    assert failing.code == 1
+    assert "The tests fail" in failing.out
+    refused = run("done", "easy")
+    assert refused.code == 1
+    assert "--force" in refused.err
+    assert run("done", "easy", "--force").code == 0

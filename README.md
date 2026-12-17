@@ -100,8 +100,9 @@ are kept in `.reference/NOTES.md`; running `complete` again starts from them.
 Then it checks the result in a scratch folder: the tests must pass with your
 reference (if not, the output is shown; nothing is asked again) and should
 fail with the stubs (if not, you get a warning: the tests do not need the
-solution). `source-verify` and these checks are the only times miyagi runs code: the
-kata's own tests against its own references, never your practice work.
+solution). Those checks and `source-verify` run the kata's own tests against
+its own references. Your practice work is run only when you ask: by `miyagi
+test`, `advance` and `done`, which run the prompt's tests in your workspace.
 
 #### Providers
 
@@ -136,12 +137,13 @@ nothing. With a cloud provider, the kata's files listed above are sent to it.
 
 ```bash
 miyagi start python/fizzbuzz [--timebox 25m]  # continue, next step, or a new run
-miyagi advance                                # next prompt in the step; the clock runs on
+miyagi test                                   # run the prompt's tests in the workspace
+miyagi advance [--force]                      # next prompt once the tests pass; the clock runs on
 miyagi pause / miyagi resume
 miyagi park                                   # stop for today, keep the step and prompt
 miyagi status                                 # time so far, timebox left or overrun
 miyagi reveal                                 # show the prompt's reference (recorded)
-miyagi done easy|normal|hard|wrong [--note "..."]
+miyagi done easy|normal|hard|wrong [--note "..."] [--force]  # tests must pass, except for wrong
 miyagi abandon [kata] [--run] [--restart]     # drop the attempt or run; --restart starts again
 miyagi pane [kata]                            # in cmux: a pane in the workspace (start opens one)
 ```

@@ -356,8 +356,9 @@ miyagi start python/fizzbuzz --timebox 25m
 attempt, starts the next step of a run in progress, or begins a new run. It
 prints the prompt, the workspace folder, `work/python/fizzbuzz/`, where
 you find `PROMPT.md`, the tests and any starter files, and the test command
-to run there (the `Tests:` line). Open the folder in your editor and run that
-command in it; `advance` prints it again for the next prompt. In cmux,
+to run there (the `Tests:` line). Open the folder in your editor, write your
+code, and run `miyagi test` to run that command in the workspace;
+`advance` prints it again for the next prompt. In cmux,
 `start` also opens a pane below, already in the workspace (see
 [Terminal integration](#terminal-integration)); `--no-pane` skips it.
 
@@ -371,13 +372,23 @@ and `status` tells you how far over you are.
 
 ```bash
 miyagi status    # what is active or parked, time so far, timebox left
-miyagi advance   # on to the step's next prompt; the clock keeps running
+miyagi test      # run the prompt's tests in the workspace
+miyagi advance   # on to the step's next prompt, once the tests pass
 miyagi pause     # stop the clock for a break
 miyagi resume
 miyagi reveal    # show the current prompt's reference solution
 ```
 
 `reveal` is recorded, and the log shows that the step was revealed.
+
+So a sitting is a loop: write some code, `miyagi test`, and when it is green,
+`miyagi advance` to the next prompt, then `miyagi done <outcome>` after the
+last one. `advance` and `done` run the tests themselves first, so you can skip
+`miyagi test` when you think you are done. If the tests fail they refuse and
+change nothing; `--force` moves on anyway, for when you mean to.
+`done wrong` never runs them: it already says the tests did not pass. A kata
+without a test command never blocks. The web UI's advance and finish run the
+tests the same way, without a force option; use the CLI for that.
 
 ### Finish a step
 
@@ -506,10 +517,11 @@ options.
 | `source-verify <kata>` | run every prompt's tests against its reference |
 | `llm check` | try each configured LLM |
 | `start <kata>` | start or continue a kata |
-| `advance` | go on to the next prompt |
+| `test` | run the active prompt's tests in the workspace |
+| `advance` | go on to the next prompt once the tests pass; `--force` anyway |
 | `pause`, `resume` | stop and restart the clock |
 | `park` | stop for now; continue another day |
-| `done <outcome>` | finish the active step |
+| `done <outcome>` | finish the active step once the tests pass (not needed for `wrong`); `--force` anyway |
 | `abandon [kata]` | discard the attempt, or `--run` the whole run; `--restart` starts again |
 | `pane [kata]` | open a terminal pane in the workspace (cmux) |
 | `status` | the active and parked attempts |

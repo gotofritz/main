@@ -245,13 +245,31 @@ def start(ctx: Ctx, address: str, *, timebox_s: int | None = None) -> Started:
     )
 
 
-def advance(ctx: Ctx) -> Advanced:
-    """Move the active attempt to its step's next prompt; the clock carries on."""
+def run_tests(ctx: Ctx) -> bool | None:
+    """Run the active prompt's tests in the workspace: passed, or None with no test command."""
+    attempt = _active(ctx)
+    kata = ctx.kata(attempt.address)
+    step = _step(kata, attempt.step_index)
+    command = prompt_test_command(kata, step, _prompt(kata, step, attempt.prompt_index))
+    if not command:
+        return None
+    return ctx.run_tests(command, workspace(ctx, kata)) == 0
+
+
+def _require_passing(ctx: Ctx, what: str) -> None:
+    if run_tests(ctx) is False:
+        raise MiyagiError(f"the tests fail; fix them, or {what} with --force")
+
+
+def advance(ctx: Ctx, *, force: bool = False) -> Advanced:
+    """Move the active attempt to its step's next prompt once its tests pass; the clock carries on."""
     attempt = _active(ctx)
     if attempt.prompt_index >= attempt.prompt_count:
         raise MiyagiError(
             f"{describe(attempt)} is the last prompt; `miyagi done <outcome>` finishes the step"
         )
+    if not force:
+        _require_passing(ctx, "advance")
     kata = ctx.kata(attempt.address)
     step = _step(kata, attempt.step_index)
     prompt = _prompt(kata, step, attempt.prompt_index + 1)
@@ -345,10 +363,15 @@ def park(ctx: Ctx) -> AttemptView:
     return _attempt(ctx, attempt.id)
 
 
-def done(ctx: Ctx, outcome: str, *, note: str = "") -> Finished:
-    """Finish the active attempt; finishing the last step completes the run."""
+def done(ctx: Ctx, outcome: str, *, note: str = "", force: bool = False) -> Finished:
+    """Finish the active attempt once its tests pass (any time if `wrong`).
+
+    Finishing the last step completes the run.
+    """
     check_outcome(outcome)
     attempt = _active(ctx)
+    if not force and outcome != "wrong":
+        _require_passing(ctx, "finish")
     with ctx.conn:
         _close_segment(ctx, attempt.id)
         ended = ctx.conn.execute(

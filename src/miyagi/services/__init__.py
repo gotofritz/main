@@ -1,7 +1,10 @@
 """The rules: catalogue, sessions, log and schedule, over one `Ctx`."""
 
 import sqlite3
+import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from miyagi import MiyagiError, store
 from miyagi.clock import Clock, to_text
@@ -9,6 +12,15 @@ from miyagi.instance import Instance, Kata, load_katas, parse_address
 
 # Best to worst.
 OUTCOMES = ("easy", "normal", "hard", "wrong")
+
+# Runs a test command in a folder; its exit status.
+type TestRunner = Callable[[str, Path], int]
+
+
+def run_in_folder(command: str, cwd: Path) -> int:
+    """Run the practiser's test command in their workspace, output to the terminal."""
+    # The user's own kata and work, on their request: trusted, and a shell command by design.
+    return subprocess.run(command, shell=True, cwd=cwd, check=False).returncode
 
 
 @dataclass
@@ -18,6 +30,7 @@ class Ctx:
     instance: Instance
     conn: sqlite3.Connection
     clock: Clock
+    run_tests: TestRunner = run_in_folder
     warnings: list[str] = field(default_factory=list)
 
     def now_text(self) -> str:
@@ -44,9 +57,14 @@ class Ctx:
         raise MiyagiError(f"no kata {skillset}/{name}; `miyagi source-check` lists invalid ones")
 
 
-def open_ctx(instance: Instance, clock: Clock) -> Ctx:
+def open_ctx(instance: Instance, clock: Clock, *, run_tests: TestRunner | None = None) -> Ctx:
     """Open the instance's database."""
-    return Ctx(instance=instance, conn=store.connect(instance.db_path), clock=clock)
+    return Ctx(
+        instance=instance,
+        conn=store.connect(instance.db_path),
+        clock=clock,
+        run_tests=run_tests or run_in_folder,
+    )
 
 
 def check_outcome(outcome: str) -> None:

@@ -7,8 +7,9 @@
 - The Architecture section below
 - `openspec/specs/` — what the app does today; `openspec/changes/` — what is
   proposed, applied in order: `add-prompt-scaffolding`, `add-cmux-integration`,
-  `add-terminal-pane`, `add-kata-hints` (`add-kata-orchestrator` and
-  `add-step-prompts` are built and archived; all but `add-kata-hints` are built)
+  `add-terminal-pane`, `add-practice-tests`, `add-kata-hints`
+  (`add-kata-orchestrator` and `add-step-prompts` are built and archived; all
+  but `add-kata-hints` are built)
 
 ## Project Rules
 
@@ -77,8 +78,11 @@ Easy to break, and not obvious from any one file:
 - **At most one active attempt** across all katas, and one run in progress
   per kata, enforced by partial unique indexes.
 - **Migrations are append-only.** Never edit one; add one.
-- **miyagi never runs the user's work.** The only code it runs is `source-verify`
-  (a kata's references against its own tests, in a scratch folder). The only
+- **miyagi runs the user's work only on request.** `test`, `advance` and
+  `done` run the active prompt's test command in the workspace, through
+  `Ctx.run_tests` (tests inject a fake). Otherwise the only code it runs is
+  `source-verify` (a kata's references against its own tests, in a scratch
+  folder). The only
   other program it runs is the terminal's own command (`cmux`), and only
   `terminal.py` knows about it; a failing one never fails a command.
 - **LLM calls only from `prompt complete`, `hint` and `llm check`**,

@@ -5,10 +5,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from fakes import FakeTests
 
 from miyagi import MiyagiError
 from miyagi.clock import FixedClock
-from miyagi.services import Ctx, log, sessions
+from miyagi.services import Ctx, log, run_in_folder, sessions
 
 MakeKata = Callable[..., Path]
 
@@ -479,3 +480,54 @@ def test_current_prompt(ctx: Ctx, concurrency: Path) -> None:
     prompt = sessions.current_prompt(ctx.kata("python/concurrency"), attempt)
 
     assert (prompt.index, prompt.slug) == (2, "thread-local")
+
+
+def test_tests_run_in_the_workspace(ctx: Ctx, concurrency: Path, fake_tests: FakeTests) -> None:
+    """The active prompt's test command runs in the workspace; its status is the result."""
+    started = sessions.start(ctx, "python/concurrency")
+
+    assert sessions.run_tests(ctx) is True
+    fake_tests.code = 1
+    assert sessions.run_tests(ctx) is False
+    assert fake_tests.runs[0] == (started.test_command, started.workspace)
+
+
+def test_advance_and_done_refuse_on_failing_tests(
+    ctx: Ctx, concurrency: Path, fake_tests: FakeTests
+) -> None:
+    """Failing tests stop advance and done, unless forced or the outcome is `wrong`."""
+    sessions.start(ctx, "python/concurrency")
+    fake_tests.code = 1
+
+    with pytest.raises(MiyagiError, match=r"tests fail.*--force"):
+        sessions.advance(ctx)
+    assert _active(ctx).prompt_index == 1
+    sessions.advance(ctx, force=True)
+    with pytest.raises(MiyagiError, match=r"tests fail.*--force"):
+        sessions.done(ctx, "easy")
+    runs = len(fake_tests.runs)
+    sessions.done(ctx, "wrong")
+
+    assert len(fake_tests.runs) == runs
+
+
+def test_no_test_command_means_nothing_to_run(
+    ctx: Ctx, make_kata: MakeKata, fake_tests: FakeTests
+) -> None:
+    """A kata without a test command runs nothing and never blocks."""
+    path = make_kata("sh/count", kata_id="k9")
+    toml = path / "kata.toml"
+    toml.write_text(toml.read_text().replace('test_command = "pytest"', 'test_command = ""'))
+    sessions.start(ctx, "sh/count")
+
+    assert sessions.run_tests(ctx) is None
+    sessions.done(ctx, "easy")
+    assert fake_tests.runs == []
+
+
+def test_the_real_runner_reports_the_exit_status(tmp_path: Path) -> None:
+    """The test command runs through the shell in the given folder."""
+    (tmp_path / "ok").write_text("")
+
+    assert run_in_folder("test -f ok", tmp_path) == 0
+    assert run_in_folder("test -f missing", tmp_path) == 1

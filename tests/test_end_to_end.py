@@ -6,6 +6,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
+from fakes import FakeTests
 from starlette.testclient import TestClient
 
 from miyagi import cli
@@ -19,7 +20,7 @@ def test_full_flow(tmp_path: Path, clock: FixedClock, capsys: pytest.CaptureFixt
     root = tmp_path / "my-katas"
 
     def miyagi(*args: str, code: int = 0) -> str:
-        assert cli.main(["--root", str(root), *args], clock=clock) == code
+        assert cli.main(["--root", str(root), *args], clock=clock, run_tests=FakeTests()) == code
         return capsys.readouterr().out
 
     assert cli.main(["init", str(root)]) == 0
@@ -74,12 +75,18 @@ def test_cli_start_web_finish(
 ) -> None:
     """An attempt started in the CLI is finished through the web app."""
     make_kata("python/fizzbuzz", kata_id="k1")
-    cli.main(["--root", str(instance.root), "start", "python/fizzbuzz"], clock=clock)
+    cli.main(
+        ["--root", str(instance.root), "start", "python/fizzbuzz"],
+        clock=clock,
+        run_tests=FakeTests(),
+    )
     clock.advance(minutes=7)
 
-    TestClient(create_app(instance, clock=clock)).post("/done", data={"outcome": "hard"})
+    TestClient(create_app(instance, clock=clock, run_tests=FakeTests())).post(
+        "/done", data={"outcome": "hard"}
+    )
     capsys.readouterr()
-    cli.main(["--root", str(instance.root), "log"], clock=clock)
+    cli.main(["--root", str(instance.root), "log"], clock=clock, run_tests=FakeTests())
 
     assert "7m  hard" in capsys.readouterr().out
 
@@ -97,7 +104,9 @@ def test_a_step_of_three_prompts(
     work = instance.root / "work/python/concurrency"
 
     def miyagi(*args: str) -> str:
-        assert cli.main(["--root", str(instance.root), *args], clock=clock) == 0
+        assert (
+            cli.main(["--root", str(instance.root), *args], clock=clock, run_tests=FakeTests()) == 0
+        )
         return capsys.readouterr().out
 
     assert "# pool" in miyagi("start", "python/concurrency")
@@ -143,7 +152,10 @@ def test_author_two_prompts_then_practise(
 
     def miyagi(*args: str) -> str:
         code = cli.main(
-            ["--root", str(root), *args], clock=clock, transport=httpx2.MockTransport(server)
+            ["--root", str(root), *args],
+            clock=clock,
+            transport=httpx2.MockTransport(server),
+            run_tests=FakeTests(),
         )
         out, err = capsys.readouterr()
         assert code == 0, err

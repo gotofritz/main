@@ -12,7 +12,16 @@ from miyagi import MiyagiError, __version__
 from miyagi.clock import Clock, SystemClock, local
 from miyagi.durations import format_duration, parse_duration
 from miyagi.instance import find_instance, init_instance
-from miyagi.services import OUTCOMES, Ctx, catalogue, log, open_ctx, schedule, sessions
+from miyagi.services import (
+    OUTCOMES,
+    Ctx,
+    TestRunner,
+    catalogue,
+    log,
+    open_ctx,
+    schedule,
+    sessions,
+)
 from miyagi.services.verify import verify
 from miyagi.terminal import Terminal, detect
 
@@ -31,8 +40,9 @@ def main(
     clock: Clock | None = None,
     transport: httpx2.BaseTransport | None = None,
     terminal: Terminal | None = None,
+    run_tests: TestRunner | None = None,
 ) -> int:
-    """Run one command; the exit status. `transport` and `terminal` stand in for tests."""
+    """Run one command; the exit status. The keyword arguments stand in for tests."""
     args = _parser().parse_args(_split_log_actions(sys.argv[1:] if argv is None else argv))
     args.transport = transport
     args.terminal = terminal or detect(os.environ)
@@ -51,7 +61,7 @@ def main(
 
             serve(instance, port=args.port)
             return 0
-        ctx = open_ctx(instance, clock or SystemClock())
+        ctx = open_ctx(instance, clock or SystemClock(), run_tests=run_tests)
         try:
             code = COMMANDS[args.command](ctx, args)
         finally:
@@ -129,13 +139,16 @@ def _parser() -> argparse.ArgumentParser:
     p = command("start", "start or continue a kata")
     p.add_argument("kata")
     _start_options(p)
-    command("advance", "move to the active step's next prompt; the clock carries on")
+    p = command("advance", "move to the active step's next prompt once its tests pass")
+    p.add_argument("--force", action="store_true", help="even if the tests fail")
+    command("test", "run the active prompt's tests in the workspace")
     command("pause", "pause the running attempt")
     command("resume", "resume the paused attempt")
     command("park", "stop for now; continue another day")
     p = command("done", "finish the active step")
     p.add_argument("outcome", help=" | ".join(OUTCOMES))
     p.add_argument("--note", default="")
+    p.add_argument("--force", action="store_true", help="even if the tests fail")
     p = command("abandon", "discard the current attempt, or --run the whole run")
     p.add_argument("kata", nargs="?", help="default: the active one")
     p.add_argument("--run", action="store_true", dest="whole_run")
@@ -384,13 +397,22 @@ def _active_address(ctx: Ctx) -> str | None:
     return active.address if active else None
 
 
-def _advance(ctx: Ctx, _: argparse.Namespace) -> int:
-    advanced = sessions.advance(ctx)
+def _advance(ctx: Ctx, args: argparse.Namespace) -> int:
+    advanced = sessions.advance(ctx, force=args.force)
     print(f"Advanced {_attempt_line(advanced.attempt)}")
     print(f"Workspace: {advanced.workspace}")
     print(f"Tests: {advanced.test_command or '-'}\n")
     print(advanced.prompt)
     return 0
+
+
+def _test(ctx: Ctx, _: argparse.Namespace) -> int:
+    passed = sessions.run_tests(ctx)
+    if passed is None:
+        print("This kata has no test command.")
+        return 0
+    print("The tests pass." if passed else "The tests fail.")
+    return 0 if passed else 1
 
 
 def _pause(ctx: Ctx, _: argparse.Namespace) -> int:
@@ -409,7 +431,7 @@ def _park(ctx: Ctx, _: argparse.Namespace) -> int:
 
 
 def _done(ctx: Ctx, args: argparse.Namespace) -> int:
-    finished = sessions.done(ctx, args.outcome, note=args.note)
+    finished = sessions.done(ctx, args.outcome, note=args.note, force=args.force)
     attempt = finished.attempt
     line = f"{sessions.describe(attempt)}: {args.outcome} in {format_duration(attempt.duration_s)}"
     if finished.run_complete:
@@ -630,6 +652,7 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "done": _done,
     "abandon": _abandon,
     "pane": _pane,
+    "test": _test,
     "status": _status,
     "reveal": _reveal,
     "log": _log,

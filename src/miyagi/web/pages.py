@@ -55,7 +55,8 @@ def endpoint(handler: Handler) -> Callable[[Request], Any]:
     @functools.wraps(handler)
     async def wrapped(request: Request) -> Response:
         form = await request.form() if request.method == "POST" else FormData()
-        ctx = open_ctx(request.app.state.instance, request.app.state.clock)
+        state = request.app.state
+        ctx = open_ctx(state.instance, state.clock, run_tests=state.run_tests)
         try:
             return handler(request, ctx, form)
         except MiyagiError as error:
