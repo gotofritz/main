@@ -6,12 +6,15 @@ from dataclasses import dataclass
 
 from miyagi import MiyagiError, store
 from miyagi.instance import (
+    GITKEEP,
+    PROMPTS,
     Kata,
     Problem,
     Step,
     load_katas,
-    parse_address,
+    new_address,
     renumber_steps,
+    slugify,
     validate_name,
     write_kata_toml,
 )
@@ -37,13 +40,14 @@ def new_kata(
     language: str = "",
     test_command: str = "",
 ) -> Kata:
-    """Write `kata.toml` with a new id and a first step `01-start`."""
-    skillset, name = parse_address(address)
+    """Write `kata.toml` with a new id and a first step `01-start`, with no prompts yet."""
+    skillset, name = new_address(address)
     path = ctx.instance.katas_dir / skillset / name
     if path.exists():
         raise MiyagiError(f"{skillset}/{name} exists")
-    step = path / "steps" / "01-start"
-    step.mkdir(parents=True)
+    prompts = path / "steps" / "01-start" / PROMPTS
+    prompts.mkdir(parents=True)
+    (prompts / GITKEEP).touch()  # git keeps no empty folder
     write_kata_toml(
         path,
         kata_id=str(uuid.uuid4()),
@@ -52,8 +56,7 @@ def new_kata(
         language=language,
         test_command=test_command,
     )
-    (step / "PROMPT.md").write_text(f"# {title or name}\n\n{description}\n")
-    return ctx.kata(address)
+    return ctx.kata(f"{skillset}/{name}")
 
 
 def _check_position(kata: Kata, position: int, *, most: int) -> None:
@@ -62,15 +65,15 @@ def _check_position(kata: Kata, position: int, *, most: int) -> None:
 
 
 def add_step(ctx: Ctx, address: str, slug: str, *, position: int | None = None) -> Step:
-    """Add a step at the end or at `position`, renumbering the others."""
-    validate_name(slug)
+    """Add a step with no prompts yet at the end or at `position`, renumbering the others."""
+    slug = slugify(slug)
     kata = ctx.kata(address)
     position = position or len(kata.steps) + 1
     _check_position(kata, position, most=len(kata.steps) + 1)
     steps_dir = kata.path / "steps"
     created = steps_dir / f"00-{slug}"
-    created.mkdir()
-    (created / "PROMPT.md").write_text(f"# {slug}\n")
+    (created / PROMPTS).mkdir(parents=True)
+    (created / PROMPTS / GITKEEP).touch()  # git keeps no empty folder
     ordered = [s.path for s in kata.steps]
     ordered.insert(position - 1, created)
     renumber_steps(steps_dir, ordered)
@@ -105,7 +108,7 @@ def check(ctx: Ctx) -> list[Problem]:
 def move_kata(ctx: Ctx, source: str, target: str) -> Kata:
     """Move a kata's definition and workspace; its history follows its id."""
     kata = ctx.kata(source)
-    skillset, name = parse_address(target)
+    skillset, name = new_address(target)
     destination = ctx.instance.katas_dir / skillset / name
     if destination.exists():
         raise MiyagiError(f"{skillset}/{name} exists")
@@ -115,7 +118,7 @@ def move_kata(ctx: Ctx, source: str, target: str) -> Kata:
     if work.exists():
         (ctx.instance.work_dir / skillset).mkdir(parents=True, exist_ok=True)
         work.rename(ctx.instance.work_dir / skillset / name)
-    return ctx.kata(target)
+    return ctx.kata(f"{skillset}/{name}")
 
 
 def remove_kata(ctx: Ctx, address: str) -> None:

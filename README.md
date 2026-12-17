@@ -35,7 +35,7 @@ miyagi new python/fizzbuzz --language python --test-command pytest \
 miyagi step add python/fizzbuzz evaluate      # or --at 1 for a position
 miyagi step mv python/fizzbuzz 2 1            # renumbers the others
 miyagi step rm python/fizzbuzz 2              # a kata keeps at least one step
-miyagi check                                  # report broken definitions
+miyagi source-check                           # report broken definitions
 miyagi list [skillset]                        # katas, practice and schedule
 miyagi show python/fizzbuzz
 miyagi mv python/fizzbuzz rust/fizzbuzz       # history follows the kata's id
@@ -50,13 +50,12 @@ A kata is plain files, editable by hand:
 ```
 katas/<skillset>/<kata>/
   kata.toml                  id, title, description, language, test_command
-  steps/01-parse/PROMPT.md   what to do, plus starter files and tests
-  steps/01-parse/.reference/ a reference implementation, kept hidden
-  steps/02-evaluate/         a step made of prompts: starter files for the step,
-    prompts/01-plain/          and per prompt its PROMPT.md, tests and .reference/
-    prompts/02-mod/
+  steps/01-parse/            a step: starter files for the whole step, and
+    prompts/01-plain/          per prompt its PROMPT.md, tests and a hidden
+    prompts/02-mod/            .reference/ implementation
 work/<skillset>/<kata>/      where you practise (gitignored)
 .miyagi/miyagi.db            practice history (SQLite)
+.miyagi/settings.toml        which LLM provider does which job (never keys)
 ```
 
 A kata is meant for about 20 to 30 minutes of prompts, coding and tests.
@@ -65,20 +64,88 @@ the prompts come one after another, each building on your work so far.
 Or keep one big step and stop when your timebox runs out: `park` keeps your
 place.
 
-Names are lower-case kebab-case. Do not change a kata's `id`: its history
+Names are lower-case kebab-case; when you create something, miyagi makes
+one from whatever you type (`Fizz Buzz` becomes `fizz-buzz`). Do not change a kata's `id`: its history
 is keyed by it.
+
+### Writing prompts with an LLM
+
+You write what matters, the solution and what the prompt should ask; an LLM
+writes the tests, the finished `PROMPT.md` and the stubs the practiser starts
+from:
+
+```bash
+miyagi prompt add python/concurrency 1 thread-local   # or `prompt add thread-local` inside the step
+# write .reference/thread_local.py and rough bullet points in PROMPT.md
+miyagi prompt complete python/concurrency 1 2         # or `prompt complete 2` inside the step
+miyagi source-verify python/concurrency [--timeout 120]      # every prompt's tests against its reference
+```
+
+`prompt add` makes `prompts/NN-<slug>/` with placeholders: `PROMPT.md`, an
+implementation file named after the slug (`thread_local.py`) and the same
+name under `.reference/`. Each prompt has its own files; if one builds on an
+earlier prompt's code, copy that code into its reference yourself.
+
+`prompt complete` refuses while the placeholders are unchanged. It asks the
+`complete` provider four small questions in turn, so a slow local model stays
+within its timeout: a brief condensed from the kata's title, language and test
+command, the step's starter files, every earlier prompt (its `PROMPT.md`,
+tests and reference) and this prompt's notes and reference; then, from the
+brief, a stub of each reference file (the same functions and signatures, empty
+bodies, a comment saying what each should do; for Python miyagi builds these
+itself with `ast`, keeping your docstrings, and skips the question); then the tests; then the
+finished `PROMPT.md`, which never sees the reference. Your notes
+are kept in `.reference/NOTES.md`; running `complete` again starts from them.
+
+Then it checks the result in a scratch folder: the tests must pass with your
+reference (if not, the output is shown; nothing is asked again) and should
+fail with the stubs (if not, you get a warning: the tests do not need the
+solution). Those checks and `source-verify` run the kata's own tests against
+its own references. Your practice work is run only when you ask: by `miyagi
+test`, `advance` and `done`, which run the prompt's tests in your workspace.
+
+#### Providers
+
+Each job (`complete`, and `hint` later) has a provider in
+`.miyagi/settings.toml`, checked in with the instance. `miyagi init` writes
+one with every line commented out:
+
+```toml
+[complete]
+kind = "anthropic"
+model = "claude-opus-5-5"
+# key_env = "ANTHROPIC_API_KEY"  # the default; the key itself never goes here
+# timeout = 120                  # seconds without an answer, default 120 (hint: 20)
+
+[hint]
+kind = "openai-compatible"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url = "http://127.0.0.1:8080/v1"
+# key_env = "MY_SERVER_KEY"      # only if the server wants a key
+```
+
+`anthropic` reads its key from `ANTHROPIC_API_KEY` (or the variable named by
+`key_env`). `openai-compatible` is any server speaking OpenAI's chat
+completions API: `mlx_lm.server` for local models on Apple silicon
+(`uv tool install mlx-lm`, then `mlx_lm.server --model <model> --port 8080`),
+Ollama (`http://127.0.0.1:11434/v1`), LM Studio or llama.cpp's server.
+`miyagi llm check` sends each job's provider a minimal request and reports
+what works. A failing provider is one line and a non-zero exit, and changes
+nothing. With a cloud provider, the kata's files listed above are sent to it.
 
 ### Practising
 
 ```bash
 miyagi start python/fizzbuzz [--timebox 25m]  # continue, next step, or a new run
-miyagi advance                                # next prompt in the step; the clock runs on
+miyagi test                                   # run the prompt's tests in the workspace
+miyagi advance [--force]                      # next prompt once the tests pass; the clock runs on
 miyagi pause / miyagi resume
 miyagi park                                   # stop for today, keep the step and prompt
 miyagi status                                 # time so far, timebox left or overrun
 miyagi reveal                                 # show the prompt's reference (recorded)
-miyagi done easy|normal|hard|wrong [--note "..."]
-miyagi abandon [kata] [--run]                 # drop the attempt, or the whole run
+miyagi done easy|normal|hard|wrong [--note "..."] [--force]  # tests must pass, except for wrong
+miyagi abandon [kata] [--run] [--restart]     # drop the attempt or run; --restart starts again
+miyagi pane [kata]                            # in cmux: a pane in the workspace (start opens one)
 ```
 
 `start` empties the workspace for a new run, then copies in each step's

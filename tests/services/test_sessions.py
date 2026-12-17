@@ -5,10 +5,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from fakes import FakeTests
 
 from miyagi import MiyagiError
 from miyagi.clock import FixedClock
-from miyagi.services import Ctx, log, sessions
+from miyagi.services import Ctx, log, run_in_folder, sessions
 
 MakeKata = Callable[..., Path]
 
@@ -17,11 +18,11 @@ MakeKata = Callable[..., Path]
 def fizzbuzz(make_kata: MakeKata) -> Path:
     """Fizzbuzz."""
     path = make_kata("python/fizzbuzz", kata_id="k1", steps=("01-parse", "02-evaluate", "03-print"))
-    parse = path / "steps/01-parse"
+    parse = path / "steps/01-parse/prompts/01-parse"
     (parse / "test_parse.py").write_text("step 1 tests")
     (parse / ".reference").mkdir()
     (parse / ".reference/solution.py").write_text("the answer")
-    (path / "steps/02-evaluate/test_evaluate.py").write_text("step 2 tests")
+    (path / "steps/02-evaluate/prompts/01-evaluate/test_evaluate.py").write_text("step 2 tests")
     return path
 
 
@@ -48,6 +49,30 @@ def test_new_run_starts_step_one(ctx: Ctx, fizzbuzz: Path, workspace: Path) -> N
     assert started.workspace == workspace
     assert not started.continued
     assert sorted(p.name for p in workspace.iterdir()) == ["PROMPT.md", "test_parse.py"]
+
+
+def test_a_step_without_prompts_cannot_start(ctx: Ctx, fizzbuzz: Path, workspace: Path) -> None:
+    """A step with no prompts yet is refused, and nothing is recorded or cleared."""
+    workspace.mkdir(parents=True)
+    (workspace / "old.py").write_text("old")
+    shutil.rmtree(fizzbuzz / "steps/01-parse/prompts/01-parse")
+
+    with pytest.raises(MiyagiError, match="step 1 of python/fizzbuzz has no prompts yet"):
+        sessions.start(ctx, "python/fizzbuzz")
+
+    assert ctx.conn.execute("SELECT count(*) FROM run").fetchone()[0] == 0
+    assert (workspace / "old.py").is_file()
+
+
+def test_gitkeep_is_not_a_file_of_the_kata(ctx: Ctx, fizzbuzz: Path, workspace: Path) -> None:
+    """A step's `.gitkeep` is never listed or copied into the workspace."""
+    (fizzbuzz / "steps/01-parse/prompts/.gitkeep").write_text("")
+    (fizzbuzz / "steps/01-parse/prompts/01-parse/.gitkeep").write_text("")
+
+    sessions.start(ctx, "python/fizzbuzz")
+
+    assert ".gitkeep" not in ctx.kata("python/fizzbuzz").steps[0].prompts[0].files()
+    assert not (workspace / ".gitkeep").exists()
 
 
 def test_new_run_clears_old_work(ctx: Ctx, fizzbuzz: Path, workspace: Path) -> None:
@@ -325,9 +350,7 @@ def test_run_keeps_its_step_count(ctx: Ctx, fizzbuzz: Path) -> None:
     sessions.start(ctx, "python/fizzbuzz")
     sessions.done(ctx, "easy")
     for step in ("02-evaluate", "03-print"):
-        for item in (fizzbuzz / "steps" / step).iterdir():
-            item.unlink()
-        (fizzbuzz / "steps" / step).rmdir()
+        shutil.rmtree(fizzbuzz / "steps" / step)
 
     with pytest.raises(MiyagiError, match="step 2 no longer exists"):
         sessions.start(ctx, "python/fizzbuzz")
@@ -457,3 +480,54 @@ def test_current_prompt(ctx: Ctx, concurrency: Path) -> None:
     prompt = sessions.current_prompt(ctx.kata("python/concurrency"), attempt)
 
     assert (prompt.index, prompt.slug) == (2, "thread-local")
+
+
+def test_tests_run_in_the_workspace(ctx: Ctx, concurrency: Path, fake_tests: FakeTests) -> None:
+    """The active prompt's test command runs in the workspace; its status is the result."""
+    started = sessions.start(ctx, "python/concurrency")
+
+    assert sessions.run_tests(ctx) is True
+    fake_tests.code = 1
+    assert sessions.run_tests(ctx) is False
+    assert fake_tests.runs[0] == (started.test_command, started.workspace)
+
+
+def test_advance_and_done_refuse_on_failing_tests(
+    ctx: Ctx, concurrency: Path, fake_tests: FakeTests
+) -> None:
+    """Failing tests stop advance and done, unless forced or the outcome is `wrong`."""
+    sessions.start(ctx, "python/concurrency")
+    fake_tests.code = 1
+
+    with pytest.raises(MiyagiError, match=r"tests fail.*--force"):
+        sessions.advance(ctx)
+    assert _active(ctx).prompt_index == 1
+    sessions.advance(ctx, force=True)
+    with pytest.raises(MiyagiError, match=r"tests fail.*--force"):
+        sessions.done(ctx, "easy")
+    runs = len(fake_tests.runs)
+    sessions.done(ctx, "wrong")
+
+    assert len(fake_tests.runs) == runs
+
+
+def test_no_test_command_means_nothing_to_run(
+    ctx: Ctx, make_kata: MakeKata, fake_tests: FakeTests
+) -> None:
+    """A kata without a test command runs nothing and never blocks."""
+    path = make_kata("sh/count", kata_id="k9")
+    toml = path / "kata.toml"
+    toml.write_text(toml.read_text().replace('test_command = "pytest"', 'test_command = ""'))
+    sessions.start(ctx, "sh/count")
+
+    assert sessions.run_tests(ctx) is None
+    sessions.done(ctx, "easy")
+    assert fake_tests.runs == []
+
+
+def test_the_real_runner_reports_the_exit_status(tmp_path: Path) -> None:
+    """The test command runs through the shell in the given folder."""
+    (tmp_path / "ok").write_text("")
+
+    assert run_in_folder("test -f ok", tmp_path) == 0
+    assert run_in_folder("test -f missing", tmp_path) == 1

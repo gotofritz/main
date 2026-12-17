@@ -14,8 +14,9 @@ from pathlib import Path
 
 from miyagi import MiyagiError
 from miyagi.clock import from_text
-from miyagi.instance import PROMPTS, REFERENCE, Kata, Prompt, Step
+from miyagi.instance import NOT_COPIED, Kata, Prompt, Step
 from miyagi.services import Ctx, check_outcome, worst
+from miyagi.services.verify import prompt_test_command
 
 ATTEMPT_QUERY = """
     SELECT attempt.*, run.kata_id, run.step_count, kata.address, kata.title
@@ -64,6 +65,7 @@ class Started:
     prompt: str
     workspace: Path
     continued: bool
+    test_command: str
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,7 @@ class Advanced:
     attempt: AttemptView
     prompt: str
     workspace: Path
+    test_command: str
 
 
 @dataclass(frozen=True)
@@ -225,13 +228,9 @@ def start(ctx: Ctx, address: str, *, timebox_s: int | None = None) -> Started:
                 "timebox_s, sitting_started_at) VALUES (?, ?, ?, ?, 'active', ?, ?)",
                 (run_id, step.index, step.slug, len(step.prompts), timebox_s, now),
             ).lastrowid
-            if prompt.path != step.path:
-                shutil.copytree(
-                    step.path,
-                    folder,
-                    ignore=shutil.ignore_patterns(REFERENCE, PROMPTS),
-                    dirs_exist_ok=True,
-                )
+            shutil.copytree(
+                step.path, folder, ignore=shutil.ignore_patterns(*NOT_COPIED), dirs_exist_ok=True
+            )
             _copy_prompt(prompt, folder)
         ctx.conn.execute(
             "INSERT INTO segment (attempt_id, started_at) VALUES (?, ?)", (attempt_id, now)
@@ -242,31 +241,56 @@ def start(ctx: Ctx, address: str, *, timebox_s: int | None = None) -> Started:
         prompt=prompt.text,
         workspace=folder,
         continued=progress is not None and progress.parked,
+        test_command=prompt_test_command(kata, step, prompt),
     )
 
 
-def advance(ctx: Ctx) -> Advanced:
-    """Move the active attempt to its step's next prompt; the clock carries on."""
+def run_tests(ctx: Ctx) -> bool | None:
+    """Run the active prompt's tests in the workspace: passed, or None with no test command."""
+    attempt = _active(ctx)
+    kata = ctx.kata(attempt.address)
+    step = _step(kata, attempt.step_index)
+    command = prompt_test_command(kata, step, _prompt(kata, step, attempt.prompt_index))
+    if not command:
+        return None
+    return ctx.run_tests(command, workspace(ctx, kata)) == 0
+
+
+def _require_passing(ctx: Ctx, what: str) -> None:
+    if run_tests(ctx) is False:
+        raise MiyagiError(f"the tests fail; fix them, or {what} with --force")
+
+
+def advance(ctx: Ctx, *, force: bool = False) -> Advanced:
+    """Move the active attempt to its step's next prompt once its tests pass; the clock carries on."""
     attempt = _active(ctx)
     if attempt.prompt_index >= attempt.prompt_count:
         raise MiyagiError(
             f"{describe(attempt)} is the last prompt; `miyagi done <outcome>` finishes the step"
         )
+    if not force:
+        _require_passing(ctx, "advance")
     kata = ctx.kata(attempt.address)
-    prompt = _prompt(kata, _step(kata, attempt.step_index), attempt.prompt_index + 1)
+    step = _step(kata, attempt.step_index)
+    prompt = _prompt(kata, step, attempt.prompt_index + 1)
     folder = workspace(ctx, kata)
     with ctx.conn:
         ctx.conn.execute(
             "UPDATE attempt SET prompt_index = ? WHERE id = ?", (prompt.index, attempt.id)
         )
         _copy_prompt(prompt, folder)
-    return Advanced(attempt=_attempt(ctx, attempt.id), prompt=prompt.text, workspace=folder)
+    return Advanced(
+        attempt=_attempt(ctx, attempt.id),
+        prompt=prompt.text,
+        workspace=folder,
+        test_command=prompt_test_command(kata, step, prompt),
+    )
 
 
 def _copy_prompt(prompt: Prompt, folder: Path) -> None:
     """A prompt's files over the user's work, never its reference."""
     shutil.copytree(
-        prompt.path, folder, ignore=shutil.ignore_patterns(REFERENCE, PROMPTS), dirs_exist_ok=True
+        prompt.path, folder, ignore=shutil.ignore_patterns(*NOT_COPIED), dirs_exist_ok=True
     )
 
 
@@ -276,7 +300,12 @@ def _step(kata: Kata, index: int) -> Step:
             f"step {index} no longer exists in {kata.address}; "
             f"`miyagi abandon --run {kata.address}` drops the run"
         )
-    return kata.steps[index - 1]
+    step = kata.steps[index - 1]
+    if not step.prompts:
+        raise MiyagiError(
+            f"step {index} of {kata.address} has no prompts yet; add one with `miyagi prompt add`"
+        )
+    return step
 
 
 def _prompt(kata: Kata, step: Step, index: int) -> Prompt:
@@ -334,10 +363,15 @@ def park(ctx: Ctx) -> AttemptView:
     return _attempt(ctx, attempt.id)
 
 
-def done(ctx: Ctx, outcome: str, *, note: str = "") -> Finished:
-    """Finish the active attempt; finishing the last step completes the run."""
+def done(ctx: Ctx, outcome: str, *, note: str = "", force: bool = False) -> Finished:
+    """Finish the active attempt once its tests pass (any time if `wrong`).
+
+    Finishing the last step completes the run.
+    """
     check_outcome(outcome)
     attempt = _active(ctx)
+    if not force and outcome != "wrong":
+        _require_passing(ctx, "finish")
     with ctx.conn:
         _close_segment(ctx, attempt.id)
         ended = ctx.conn.execute(

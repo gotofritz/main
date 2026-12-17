@@ -1,5 +1,6 @@
 """The pages: tree, kata, next, log and the active attempt."""
 
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,7 +18,7 @@ SECRET = "SECRET-REFERENCE-CONTENTS"
 def fizzbuzz(make_kata: MakeKata) -> Path:
     """A kata with a reference, a test file and a Markdown prompt."""
     path = make_kata("python/fizzbuzz", kata_id="k1", steps=("01-parse", "02-evaluate"))
-    step = path / "steps/01-parse"
+    step = path / "steps/01-parse/prompts/01-parse"
     (step / "PROMPT.md").write_text("# Parse\n\nRead `input`.\n\n```python\nprint(1)\n```\n")
     (step / "test_parse.py").write_text("")
     (step / ".reference").mkdir()
@@ -120,6 +121,14 @@ def test_next_page_when_nothing_is_due(client: TestClient, fizzbuzz: Path, ctx: 
 
     assert "Nothing to practise now" in text
     assert "2026-12-04" in text
+
+
+def test_kata_page_with_a_step_without_prompts(client: TestClient, make_kata: MakeKata) -> None:
+    """A step with no prompts yet says so."""
+    path = make_kata("python/a", kata_id="k1")
+    shutil.rmtree(path / "steps/01-start/prompts")
+
+    assert "No prompts yet" in client.get("/kata/python/a").text
 
 
 def test_unknown_kata_page(client: TestClient) -> None:

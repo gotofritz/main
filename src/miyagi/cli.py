@@ -6,21 +6,46 @@ import sys
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from miyagi import MiyagiError, __version__
 from miyagi.clock import Clock, SystemClock, local
 from miyagi.durations import format_duration, parse_duration
 from miyagi.instance import find_instance, init_instance
-from miyagi.services import OUTCOMES, Ctx, catalogue, log, open_ctx, schedule, sessions
+from miyagi.services import (
+    OUTCOMES,
+    Ctx,
+    TestRunner,
+    catalogue,
+    log,
+    open_ctx,
+    schedule,
+    sessions,
+)
+from miyagi.services.verify import verify
+from miyagi.terminal import Terminal, detect
+
+if TYPE_CHECKING:
+    import httpx2
 from miyagi.services.catalogue import KataView
+from miyagi.services.scaffold import add_prompt, complete_prompt, find_step
 from miyagi.services.sessions import AttemptView
 
 LOG_ACTIONS = ("add", "edit", "rm")
 
 
-def main(argv: list[str] | None = None, *, clock: Clock | None = None) -> int:
-    """Run one command; the exit status."""
+def main(
+    argv: list[str] | None = None,
+    *,
+    clock: Clock | None = None,
+    transport: httpx2.BaseTransport | None = None,
+    terminal: Terminal | None = None,
+    run_tests: TestRunner | None = None,
+) -> int:
+    """Run one command; the exit status. The keyword arguments stand in for tests."""
     args = _parser().parse_args(_split_log_actions(sys.argv[1:] if argv is None else argv))
+    args.transport = transport
+    args.terminal = terminal or detect(os.environ)
     if args.command is None:
         _parser().print_help(sys.stderr)
         return 2
@@ -36,7 +61,7 @@ def main(argv: list[str] | None = None, *, clock: Clock | None = None) -> int:
 
             serve(instance, port=args.port)
             return 0
-        ctx = open_ctx(instance, clock or SystemClock())
+        ctx = open_ctx(instance, clock or SystemClock(), run_tests=run_tests)
         try:
             code = COMMANDS[args.command](ctx, args)
         finally:
@@ -99,7 +124,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("kata")
     s.add_argument("position", type=int)
 
-    command("check", "report invalid kata definitions")
+    command("source-check", "report invalid kata definitions")
     p = command("list", "list katas with their practice and schedule")
     p.add_argument("skillset", nargs="?")
     p = command("show", "show a kata")
@@ -113,17 +138,24 @@ def _parser() -> argparse.ArgumentParser:
 
     p = command("start", "start or continue a kata")
     p.add_argument("kata")
-    p.add_argument("--timebox", type=_duration, help="how long this sitting is meant to be")
-    command("advance", "move to the active step's next prompt; the clock carries on")
+    _start_options(p)
+    p = command("advance", "move to the active step's next prompt once its tests pass")
+    p.add_argument("--force", action="store_true", help="even if the tests fail")
+    command("test", "run the active prompt's tests in the workspace")
     command("pause", "pause the running attempt")
     command("resume", "resume the paused attempt")
     command("park", "stop for now; continue another day")
     p = command("done", "finish the active step")
     p.add_argument("outcome", help=" | ".join(OUTCOMES))
     p.add_argument("--note", default="")
+    p.add_argument("--force", action="store_true", help="even if the tests fail")
     p = command("abandon", "discard the current attempt, or --run the whole run")
     p.add_argument("kata", nargs="?", help="default: the active one")
     p.add_argument("--run", action="store_true", dest="whole_run")
+    p.add_argument("--restart", action="store_true", help="then start the kata again")
+    _start_options(p)
+    p = command("pane", "open a terminal pane in the active or named kata's workspace")
+    p.add_argument("kata", nargs="?", help="default: the active one")
     command("status", "show the active and parked attempts")
     command("reveal", "show the active step's reference implementation")
 
@@ -151,9 +183,43 @@ def _parser() -> argparse.ArgumentParser:
     p = command("next", "what to practise next")
     p.add_argument("skillset", nargs="?")
     p.add_argument("-n", type=int, default=5, dest="count")
+
+    p = command("prompt", "add a prompt with placeholders, or complete one with an LLM")
+    prompts = p.add_subparsers(dest="action", metavar="<action>", required=True)
+    s = prompts.add_parser("add", help="add a prompt: [<kata> <step>] <slug>")
+    s.add_argument("where", nargs="+", metavar="[<kata> <step>] <slug>")
+    s.add_argument("--at", type=int, help="position in the step, default the end")
+    s = prompts.add_parser("complete", help="write tests, PROMPT.md and stubs: [<kata> <step>] <n>")
+    s.add_argument("where", nargs="+", metavar="[<kata> <step>] <n>")
+    s.add_argument("--timeout", type=float, default=120, help="seconds per test run, default 120")
+    s.add_argument(
+        "--verbose", action="store_true", help="print each request and the raw reply to stderr"
+    )
+    for flag, part in (
+        ("--brief", "the brief, saved as .reference/BRIEF.md"),
+        ("--stubs", "the stubs the practiser starts from"),
+        ("--tests", "the tests"),
+        ("--prompt", "the finished PROMPT.md"),
+    ):
+        s.add_argument(flag, action="store_true", help=f"only {part} (combine freely; none: all)")
+    p = command(
+        "source-verify", "run each prompt's tests against its reference, in a scratch folder"
+    )
+    p.add_argument("kata")
+    p.add_argument("--timeout", type=float, default=120, help="seconds per prompt, default 120")
+    p = command("llm", "check the LLM providers")
+    p.add_argument("action", choices=("check",))
+
     p = command("serve", "serve the web UI on 127.0.0.1")
     p.add_argument("--port", type=int, default=7531)
     return parser
+
+
+def _start_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--timebox", type=_duration, help="how long this sitting is meant to be")
+    parser.add_argument(
+        "--no-pane", action="store_false", dest="pane", help="do not open a terminal pane"
+    )
 
 
 def _duration(text: str) -> int:
@@ -276,8 +342,8 @@ def _show(ctx: Ctx, args: argparse.Namespace) -> int:
     print(f"schedule: {_schedule_text(view)}{_progress_text(view.progress)}")
     print("steps:")
     for step in kata.steps:
-        if len(step.prompts) == 1:
-            print(f"  {step.index}. {step.slug}  ({', '.join(step.prompts[0].files())})")
+        if not step.prompts:
+            print(f"  {step.index}. {step.slug}  (no prompts yet)")
             continue
         starters = step.starter_files()
         print(f"  {step.index}. {step.slug}" + (f"  ({', '.join(starters)})" if starters else ""))
@@ -306,17 +372,47 @@ def _start(ctx: Ctx, args: argparse.Namespace) -> int:
     started = sessions.start(ctx, args.kata, timebox_s=args.timebox)
     verb = "Continuing" if started.continued else "Started"
     print(f"{verb} {_attempt_line(started.attempt)}")
-    print(f"Workspace: {started.workspace}\n")
+    print(f"Workspace: {started.workspace}")
+    print(f"Tests: {started.test_command or '-'}\n")
     print(started.prompt)
+    if args.pane and (failure := args.terminal.open_pane(started.workspace)):
+        print(f"miyagi: Could not open a pane: {failure}", file=sys.stderr)
     return 0
 
 
-def _advance(ctx: Ctx, _: argparse.Namespace) -> int:
-    advanced = sessions.advance(ctx)
+def _pane(ctx: Ctx, args: argparse.Namespace) -> int:
+    terminal: Terminal = args.terminal
+    if terminal.name is None:
+        raise MiyagiError("no way to open a pane in this terminal (miyagi knows cmux)")
+    address = args.kata or _active_address(ctx)
+    if address is None:
+        raise MiyagiError("no attempt is active; name a kata")
+    if failure := terminal.open_pane(sessions.workspace(ctx, ctx.kata(address))):
+        raise MiyagiError(f"could not open a pane: {failure}")
+    return 0
+
+
+def _active_address(ctx: Ctx) -> str | None:
+    active = sessions.status(ctx).active
+    return active.address if active else None
+
+
+def _advance(ctx: Ctx, args: argparse.Namespace) -> int:
+    advanced = sessions.advance(ctx, force=args.force)
     print(f"Advanced {_attempt_line(advanced.attempt)}")
-    print(f"Workspace: {advanced.workspace}\n")
+    print(f"Workspace: {advanced.workspace}")
+    print(f"Tests: {advanced.test_command or '-'}\n")
     print(advanced.prompt)
     return 0
+
+
+def _test(ctx: Ctx, _: argparse.Namespace) -> int:
+    passed = sessions.run_tests(ctx)
+    if passed is None:
+        print("This kata has no test command.")
+        return 0
+    print("The tests pass." if passed else "The tests fail.")
+    return 0 if passed else 1
 
 
 def _pause(ctx: Ctx, _: argparse.Namespace) -> int:
@@ -335,7 +431,7 @@ def _park(ctx: Ctx, _: argparse.Namespace) -> int:
 
 
 def _done(ctx: Ctx, args: argparse.Namespace) -> int:
-    finished = sessions.done(ctx, args.outcome, note=args.note)
+    finished = sessions.done(ctx, args.outcome, note=args.note, force=args.force)
     attempt = finished.attempt
     line = f"{sessions.describe(attempt)}: {args.outcome} in {format_duration(attempt.duration_s)}"
     if finished.run_complete:
@@ -347,7 +443,11 @@ def _done(ctx: Ctx, args: argparse.Namespace) -> int:
 
 
 def _abandon(ctx: Ctx, args: argparse.Namespace) -> int:
+    address = args.kata or _active_address(ctx)
     print(sessions.abandon(ctx, args.kata, whole_run=args.whole_run))
+    if args.restart and address is not None:
+        args.kata = address
+        return _start(ctx, args)
     return 0
 
 
@@ -457,10 +557,89 @@ def _next(ctx: Ctx, args: argparse.Namespace) -> int:
     return 0
 
 
+def _prompt(ctx: Ctx, args: argparse.Namespace) -> int:
+    usage = "<kata> <step> <slug>" if args.action == "add" else "<kata> <step> <n>"
+    if len(args.where) == 3:
+        address, step_text, last = args.where
+        step_index = _number(step_text, "step")
+    elif len(args.where) == 1:
+        (last,) = args.where
+        address, step_index = find_step(ctx, Path.cwd())
+    else:
+        raise MiyagiError(f"give {usage}, or the last one alone inside a step folder")
+    if args.action == "add":
+        prompt = add_prompt(ctx, address, step_index, last, position=args.at)
+        print(f"Added {prompt.path}")
+        print("Write the reference solution and rough notes, then `miyagi prompt complete`.")
+        return 0
+    # Imported here, like the web stack, so practice commands start without the LLM clients.
+    from miyagi.llm.settings import make_provider, settings_for
+
+    provider = make_provider(
+        settings_for(ctx.instance, "complete"),
+        env=os.environ,
+        transport=args.transport,
+        log=(lambda line: print(line, file=sys.stderr, flush=True)) if args.verbose else None,
+    )
+    flags = {"brief": args.brief, "implementation": args.stubs, "tests": args.tests}
+    parts = {part for part, on in {**flags, "prompt": args.prompt}.items() if on} or None
+    print(f"Asking {provider.label}; this can take a minute.", file=sys.stderr)
+    done = complete_prompt(
+        ctx,
+        address,
+        step_index,
+        _number(last, "prompt"),
+        provider=provider,
+        timeout_s=args.timeout,
+        parts=parts,
+    )
+    print(f"Wrote {', '.join(done.written)} in {done.prompt.path}")
+    if done.passed is None:
+        print("Tests not checked: this run wrote no tests or stubs.")
+        return 0
+    if not done.passed:
+        print("The tests fail with the reference solution:")
+        print("".join(f"    {line}\n" for line in done.output.rstrip().splitlines()), end="")
+        return 1
+    if done.vacuous:
+        print(
+            "miyagi: warning: the tests pass with the stubs too, so they do not need the solution",
+            file=sys.stderr,
+        )
+    else:
+        print("The tests pass with the reference and fail with the stubs.")
+    return 0
+
+
+def _number(text: str, what: str) -> int:
+    if not text.isdigit():
+        raise MiyagiError(f"{what} must be a number, not {text!r}")
+    return int(text)
+
+
+def _verify(ctx: Ctx, args: argparse.Namespace) -> int:
+    results = verify(ctx, args.kata, timeout_s=args.timeout)
+    for result in results:
+        print(f"step {result.index} {result.slug}: {'pass' if result.passed else 'FAIL'}")
+        if not result.passed:
+            print("".join(f"    {line}\n" for line in result.output.rstrip().splitlines()), end="")
+    return 0 if all(r.passed for r in results) else 1
+
+
+def _llm(ctx: Ctx, args: argparse.Namespace) -> int:
+    # Imported here, like the web stack, so practice commands start without the LLM clients.
+    from miyagi.llm.settings import check_jobs
+
+    results = check_jobs(ctx.instance, env=os.environ, transport=args.transport)
+    for result in results:
+        print(f"{result.job}: {result.provider or 'no provider'}: {result.message}")
+    return 0 if all(r.ok for r in results) else 1
+
+
 COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "new": _new,
     "step": _step,
-    "check": _check,
+    "source-check": _check,
     "list": _list,
     "show": _show,
     "mv": _mv,
@@ -472,6 +651,8 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "park": _park,
     "done": _done,
     "abandon": _abandon,
+    "pane": _pane,
+    "test": _test,
     "status": _status,
     "reveal": _reveal,
     "log": _log,
@@ -480,4 +661,7 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "log-rm": _log_rm,
     "stats": _stats,
     "next": _next,
+    "prompt": _prompt,
+    "source-verify": _verify,
+    "llm": _llm,
 }

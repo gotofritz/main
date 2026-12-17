@@ -1,5 +1,7 @@
 """The instance folder and the kata files in it."""
 
+import shutil
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from miyagi.instance import (
     load_katas,
     parse_address,
     renumber_steps,
+    slugify,
     validate_name,
     write_kata_toml,
 )
@@ -30,6 +33,9 @@ def test_init_makes_the_instance(tmp_path: Path) -> None:
     assert (tmp_path / "my-katas" / "work").is_dir()
     assert (tmp_path / "my-katas" / ".miyagi" / "miyagi.db").is_file()
     assert "work/" in (tmp_path / "my-katas" / ".gitignore").read_text().splitlines()
+    settings = tmp_path / "my-katas" / ".miyagi" / "settings.toml"
+    assert tomllib.loads(settings.read_text()) == {}
+    assert "# [complete]" in settings.read_text()
     assert instance.root == tmp_path / "my-katas"
 
 
@@ -85,6 +91,29 @@ def test_invalid_names_explain_the_rule(name: str) -> None:
         validate_name(name)
 
 
+@pytest.mark.parametrize(
+    ("text", "slug"),
+    [
+        ("fizz-buzz", "fizz-buzz"),
+        ("Non-concurrent", "non-concurrent"),
+        ("Fizz Buzz", "fizz-buzz"),
+        ("  thread_local!! ", "thread-local"),
+        ("Café --  Crème", "cafe-creme"),
+        ("2D arrays", "2d-arrays"),
+    ],
+)
+def test_slugify_makes_a_valid_name(text: str, slug: str) -> None:
+    """Slugify turns loose text into a kebab-case name."""
+    assert slugify(text) == slug
+
+
+@pytest.mark.parametrize("text", ["", "  ", "!!!", "日本"])
+def test_slugify_refuses_text_with_nothing_to_keep(text: str) -> None:
+    """Text without a letter or digit to keep gives no name."""
+    with pytest.raises(MiyagiError, match="kebab-case"):
+        slugify(text)
+
+
 def test_parse_address() -> None:
     """Parse address."""
     assert parse_address("python/fizzbuzz") == ("python", "fizzbuzz")
@@ -97,9 +126,10 @@ def test_parse_address() -> None:
 def test_load_a_kata_with_steps_in_order(instance: Instance, make_kata: MakeKata) -> None:
     """Load a kata with steps in order."""
     path = make_kata("python/calc", kata_id="k1", steps=("02-evaluate", "01-parse"))
-    (path / "steps" / "01-parse" / "test_calc.py").write_text("")
-    (path / "steps" / "01-parse" / ".reference").mkdir()
-    (path / "steps" / "01-parse" / ".reference" / "calc.py").write_text("secret")
+    parse = path / "steps" / "01-parse" / "prompts" / "01-parse"
+    (parse / "test_calc.py").write_text("")
+    (parse / ".reference").mkdir()
+    (parse / ".reference" / "calc.py").write_text("secret")
 
     katas, problems = load_katas(instance)
 
@@ -116,7 +146,7 @@ def test_load_a_kata_with_steps_in_order(instance: Instance, make_kata: MakeKata
     assert [s.slug for s in kata.steps] == ["parse", "evaluate"]
     assert [s.index for s in kata.steps] == [1, 2]
     [prompt] = kata.steps[0].prompts
-    assert (prompt.index, prompt.slug, prompt.path) == (1, "parse", kata.steps[0].path)
+    assert (prompt.index, prompt.slug, prompt.path) == (1, "parse", parse)
     assert prompt.text == "# 01-parse\n"
     assert prompt.files() == ["PROMPT.md", "test_calc.py"]
     assert prompt.reference_files() == [("calc.py", "secret")]
@@ -142,8 +172,6 @@ def _problems(instance: Instance) -> list[str]:
 def test_problems_are_found_and_the_kata_skipped(instance: Instance, make_kata: MakeKata) -> None:
     """Problems are found and the kata skipped."""
     make_kata("python/ok", kata_id="ok")
-    make_kata("python/no-prompt", kata_id="k2", steps=("01-a", "02-evaluate"))
-    (instance.katas_dir / "python/no-prompt/steps/02-evaluate/PROMPT.md").unlink()
     make_kata("python/no-steps", kata_id="k3", steps=())
     make_kata("python/Bad", kata_id="k4")
     make_kata("python/bad-step", kata_id="k5", steps=("1-x", "02-Y"))
@@ -161,7 +189,6 @@ def test_problems_are_found_and_the_kata_skipped(instance: Instance, make_kata: 
     problems = _problems(instance)
 
     assert [k.address for k in katas] == ["python/ok"]
-    assert "python/no-prompt/steps/02-evaluate: no PROMPT.md" in problems
     assert "python/no-steps/steps: no steps" in problems
     assert any(p.startswith("python/Bad: ") and "kebab-case" in p for p in problems)
     assert any(p.startswith("python/bad-step/steps/1-x: ") for p in problems)
@@ -199,7 +226,7 @@ def test_renumber_steps_keeps_the_given_order(instance: Instance, make_kata: Mak
     renumber_steps(steps, [steps / "03-c", steps / "01-a", steps / "02-b"])
 
     assert sorted(p.name for p in steps.iterdir()) == ["01-c", "02-a", "03-b"]
-    assert (steps / "01-c" / "PROMPT.md").read_text() == "# 03-c\n"
+    assert (steps / "01-c" / "prompts" / "01-c" / "PROMPT.md").read_text() == "# 03-c\n"
 
 
 def test_a_step_made_of_prompts(
@@ -222,16 +249,25 @@ def test_a_step_made_of_prompts(
     assert loaded.starter_files() == ["fakenet.py"]
 
 
+def test_a_step_without_prompts_is_valid(instance: Instance, make_kata: MakeKata) -> None:
+    """An empty step folder, or an empty prompts/, is a step with no prompts yet."""
+    path = make_kata("python/calc", kata_id="k1", steps=("01-a", "02-b"))
+    shutil.rmtree(path / "steps/01-a/prompts")
+    shutil.rmtree(path / "steps/02-b/prompts/01-b")
+
+    katas, problems = load_katas(instance)
+
+    assert problems == []
+    assert [s.prompts for s in katas[0].steps] == [(), ()]
+    assert katas[0].steps[0].starter_files() == []
+
+
 def test_prompt_problems(
     instance: Instance, make_kata: MakeKata, make_prompts: MakePrompts
 ) -> None:
-    """Both forms, an empty prompts/, a prompt without PROMPT.md and bad names are problems."""
-    both = make_kata("python/both", kata_id="k1") / "steps" / "01-start"
-    (both / "prompts" / "01-a").mkdir(parents=True)
-    (both / "prompts" / "01-a" / "PROMPT.md").write_text("")
-    empty = make_kata("python/empty", kata_id="k2") / "steps" / "01-start"
-    (empty / "PROMPT.md").unlink()
-    (empty / "prompts").mkdir()
+    """A PROMPT.md outside prompts/, a prompt without PROMPT.md and bad names are problems."""
+    loose = make_kata("python/loose", kata_id="k1") / "steps" / "01-start"
+    (loose / "PROMPT.md").write_text("")
     missing = make_kata("python/missing", kata_id="k3") / "steps" / "01-start"
     make_prompts(missing, "a", "b")
     (missing / "prompts" / "02-b" / "PROMPT.md").unlink()
@@ -241,7 +277,6 @@ def test_prompt_problems(
 
     assert sorted(_problems(instance)) == [
         "python/bad/steps/01-start/prompts/Pool: prompt folders are NN-<slug>; " + NAME_RULE,
-        "python/both/steps/01-start: holds both PROMPT.md and prompts/; keep one",
-        "python/empty/steps/01-start/prompts: no prompts",
+        "python/loose/steps/01-start: PROMPT.md belongs in prompts/NN-<slug>/",
         "python/missing/steps/01-start/prompts/02-b: no PROMPT.md",
     ]

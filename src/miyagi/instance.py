@@ -3,16 +3,18 @@
 ```
 <instance>/
   katas/<skillset>/<kata>/kata.toml
-  katas/<skillset>/<kata>/steps/NN-<slug>/PROMPT.md (+ files, .reference/)
+  katas/<skillset>/<kata>/steps/NN-<slug>/ (+ starter files)
   katas/<skillset>/<kata>/steps/NN-<slug>/prompts/NN-<slug>/PROMPT.md (+ files, .reference/)
   work/<skillset>/<kata>/
   .miyagi/miyagi.db
+  .miyagi/settings.toml
 ```
 """
 
 import json
 import re
 import tomllib
+import unicodedata
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -27,7 +29,25 @@ NAME_RULE = (
 )
 REFERENCE = ".reference"
 PROMPTS = "prompts"
+GITKEEP = ".gitkeep"
+NOT_COPIED = (REFERENCE, PROMPTS, GITKEEP)  # never part of the files a practiser gets
 GITIGNORE = "work/\n.miyagi/*.db-wal\n.miyagi/*.db-shm\n"
+SETTINGS = """\
+# Which LLM provider does which job. Keys never go here: they are read from the
+# environment variable named by key_env. `miyagi llm check` tries each job.
+
+# [complete]
+# kind = "anthropic"
+# model = "claude-opus-5-5"
+# key_env = "ANTHROPIC_API_KEY"
+# timeout = 120
+
+# [hint]
+# kind = "openai-compatible"
+# model = "mlx-community/Qwen3-8B-4bit"
+# base_url = "http://127.0.0.1:8080/v1"
+# timeout = 20
+"""
 REQUIRED = ("id", "title", "language", "test_command")
 
 
@@ -64,7 +84,7 @@ def _files(folder: Path, *, skip: tuple[str, ...]) -> list[str]:
 
 @dataclass(frozen=True)
 class Prompt:
-    """One prompt of a step, numbered from 1; a step with `PROMPT.md` has one, the step itself."""
+    """One prompt of a step, a folder `prompts/NN-<slug>/`, numbered from 1."""
 
     index: int
     slug: str
@@ -77,7 +97,7 @@ class Prompt:
 
     def files(self) -> list[str]:
         """The prompt's file names, relative to it, without the reference."""
-        return _files(self.path, skip=(REFERENCE, PROMPTS))
+        return _files(self.path, skip=NOT_COPIED)
 
     def reference_files(self) -> list[tuple[str, str]]:
         """The reference implementation after this prompt as (name, contents); only for reveal."""
@@ -99,10 +119,8 @@ class Step:
     prompts: tuple[Prompt, ...]
 
     def starter_files(self) -> list[str]:
-        """Files for the whole step, in a step made of prompt folders; else none."""
-        if self.prompts[0].path == self.path:
-            return []
-        return _files(self.path, skip=(REFERENCE, PROMPTS))
+        """Files for the whole step, outside its prompt folders."""
+        return _files(self.path, skip=NOT_COPIED)
 
 
 @dataclass(frozen=True)
@@ -142,6 +160,7 @@ def init_instance(root: Path) -> Instance:
     instance.work_dir.mkdir(exist_ok=True)
     instance.db_path.parent.mkdir()
     store.connect(instance.db_path).close()
+    (instance.db_path.parent / "settings.toml").write_text(SETTINGS)
     gitignore = root / ".gitignore"
     existing = gitignore.read_text() if gitignore.exists() else ""
     gitignore.write_text(existing + GITIGNORE)
@@ -164,6 +183,23 @@ def validate_name(name: str) -> None:
     """Refuse a skillset, kata or step name that is not kebab-case."""
     if not NAME_RE.fullmatch(name):
         raise MiyagiError(f"invalid name {name!r}: {NAME_RULE}")
+
+
+def slugify(text: str) -> str:
+    """A kebab-case name from loose text: `Non-concurrent` gives `non-concurrent`."""
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
+    if not slug:
+        raise MiyagiError(f"cannot make a name from {text!r}: {NAME_RULE}")
+    return slug
+
+
+def new_address(address: str) -> tuple[str, str]:
+    """`<skillset>/<kata>` for something new, each part slugified."""
+    parts = address.strip("/").split("/")
+    if len(parts) != 2:
+        raise MiyagiError(f"invalid address {address!r}: use <skillset>/<kata>")
+    return slugify(parts[0]), slugify(parts[1])
 
 
 def parse_address(address: str) -> tuple[str, str]:
@@ -251,23 +287,18 @@ def _load_steps(steps_dir: Path) -> tuple[list[Step], list[Problem]]:
     found.sort()
     steps = []
     for i, (_, slug, path) in enumerate(found, start=1):
-        prompts, prompt_problems = _load_prompts(path, slug)
+        prompts, prompt_problems = _load_prompts(path)
         problems.extend(prompt_problems)
         steps.append(Step(i, slug, path, tuple(prompts)))
     return steps, problems
 
 
-def _load_prompts(step_dir: Path, slug: str) -> tuple[list[Prompt], list[Problem]]:
-    """The step's prompt folders, or the step itself as its only prompt."""
-    has_prompt = (step_dir / "PROMPT.md").is_file()
-    prompts_dir = step_dir / PROMPTS
-    if has_prompt and prompts_dir.is_dir():
-        return [], [Problem(step_dir, f"holds both PROMPT.md and {PROMPTS}/; keep one")]
-    if has_prompt:
-        return [Prompt(1, slug, step_dir)], []
-    if not prompts_dir.is_dir():
-        return [], [Problem(step_dir, "no PROMPT.md")]
+def _load_prompts(step_dir: Path) -> tuple[list[Prompt], list[Problem]]:
+    """The step's prompt folders, in order; none yet is fine."""
     problems: list[Problem] = []
+    if (step_dir / "PROMPT.md").is_file():
+        problems.append(Problem(step_dir, f"PROMPT.md belongs in {PROMPTS}/NN-<slug>/"))
+    prompts_dir = step_dir / PROMPTS
     found: list[tuple[int, str, Path]] = []
     for prompt_dir in _subdirs(prompts_dir):
         match = STEP_RE.fullmatch(prompt_dir.name)
@@ -277,8 +308,6 @@ def _load_prompts(step_dir: Path, slug: str) -> tuple[list[Prompt], list[Problem
             problems.append(Problem(prompt_dir, "no PROMPT.md"))
         else:
             found.append((int(match[1]), match[2], prompt_dir))
-    if not found and not problems:
-        problems.append(Problem(prompts_dir, "no prompts"))
     found.sort()
     return [Prompt(i, name, path) for i, (_, name, path) in enumerate(found, start=1)], problems
 

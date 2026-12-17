@@ -8,10 +8,13 @@ from starlette.staticfiles import StaticFiles
 
 from miyagi.clock import Clock, SystemClock
 from miyagi.instance import Instance
+from miyagi.services import TestRunner
 from miyagi.web import attempts, forms, pages
 
 
-def create_app(instance: Instance, *, clock: Clock | None = None) -> Starlette:
+def create_app(
+    instance: Instance, *, clock: Clock | None = None, run_tests: TestRunner | None = None
+) -> Starlette:
     """The app for one instance."""
     static = StaticFiles(directory=Path(__file__).parent / "static")
     app = Starlette(
@@ -19,4 +22,5 @@ def create_app(instance: Instance, *, clock: Clock | None = None) -> Starlette:
     )
     app.state.instance = instance
     app.state.clock = clock or SystemClock()
+    app.state.run_tests = run_tests
     return app

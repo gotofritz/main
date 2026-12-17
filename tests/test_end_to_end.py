@@ -1,9 +1,12 @@
-"""A whole practice flow through the CLI, and the web app finishing a CLI attempt."""
+"""Whole flows through the CLI: practice, authoring, and the web app finishing a CLI attempt."""
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
+import httpx2
 import pytest
+from fakes import FakeTests
 from starlette.testclient import TestClient
 
 from miyagi import cli
@@ -17,7 +20,7 @@ def test_full_flow(tmp_path: Path, clock: FixedClock, capsys: pytest.CaptureFixt
     root = tmp_path / "my-katas"
 
     def miyagi(*args: str, code: int = 0) -> str:
-        assert cli.main(["--root", str(root), *args], clock=clock) == code
+        assert cli.main(["--root", str(root), *args], clock=clock, run_tests=FakeTests()) == code
         return capsys.readouterr().out
 
     assert cli.main(["init", str(root)]) == 0
@@ -32,6 +35,11 @@ def test_full_flow(tmp_path: Path, clock: FixedClock, capsys: pytest.CaptureFixt
         "Classic warm-up",
     )
     miyagi("step", "add", "python/fizzbuzz", "evaluate")
+    miyagi("start", "python/fizzbuzz", code=1)  # no prompts yet
+    steps = root / "katas" / "python" / "fizzbuzz" / "steps"
+    miyagi("prompt", "add", "python/fizzbuzz", "1", "fizz")
+    miyagi("prompt", "add", "python/fizzbuzz", "2", "evaluate")
+    (steps / "01-start/prompts/01-fizz/PROMPT.md").write_text("# Fizz Buzz\n\nClassic warm-up\n")
     assert "python/fizzbuzz: never practised" in miyagi("next")
 
     assert "Classic warm-up" in miyagi("start", "python/fizzbuzz", "--timebox", "10m")
@@ -67,12 +75,18 @@ def test_cli_start_web_finish(
 ) -> None:
     """An attempt started in the CLI is finished through the web app."""
     make_kata("python/fizzbuzz", kata_id="k1")
-    cli.main(["--root", str(instance.root), "start", "python/fizzbuzz"], clock=clock)
+    cli.main(
+        ["--root", str(instance.root), "start", "python/fizzbuzz"],
+        clock=clock,
+        run_tests=FakeTests(),
+    )
     clock.advance(minutes=7)
 
-    TestClient(create_app(instance, clock=clock)).post("/done", data={"outcome": "hard"})
+    TestClient(create_app(instance, clock=clock, run_tests=FakeTests())).post(
+        "/done", data={"outcome": "hard"}
+    )
     capsys.readouterr()
-    cli.main(["--root", str(instance.root), "log"], clock=clock)
+    cli.main(["--root", str(instance.root), "log"], clock=clock, run_tests=FakeTests())
 
     assert "7m  hard" in capsys.readouterr().out
 
@@ -90,7 +104,9 @@ def test_a_step_of_three_prompts(
     work = instance.root / "work/python/concurrency"
 
     def miyagi(*args: str) -> str:
-        assert cli.main(["--root", str(instance.root), *args], clock=clock) == 0
+        assert (
+            cli.main(["--root", str(instance.root), *args], clock=clock, run_tests=FakeTests()) == 0
+        )
         return capsys.readouterr().out
 
     assert "# pool" in miyagi("start", "python/concurrency")
@@ -113,3 +129,73 @@ def test_a_step_of_three_prompts(
     history = miyagi("log")
     assert "20m  normal" in history
     assert "prompts" not in history
+
+
+def test_author_two_prompts_then_practise(
+    tmp_path: Path, clock: FixedClock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """New kata, add two prompts, write solutions and notes, complete, verify, practise."""
+    root = tmp_path / "my-katas"
+
+    def answer_for(slug: str) -> dict[str, object]:
+        return {  # every request gets all four parts; each takes the one it asked for
+            "brief": f"- print {slug}",
+            "prompt": f"# {slug}\n\nPrint `{slug}`.\n",
+            "tests": [{"path": f"test_{slug}.sh", "contents": f"sh {slug}.sh | grep -qx {slug}\n"}],
+            "implementation": [{"path": f"{slug}.sh", "contents": f"# print {slug}\n"}],
+        }
+
+    def server(request: httpx2.Request) -> httpx2.Response:
+        slug = "reset" if "- print reset" in request.content.decode() else "pool"
+        content = json.dumps(answer_for(slug))
+        return httpx2.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+    def miyagi(*args: str) -> str:
+        code = cli.main(
+            ["--root", str(root), *args],
+            clock=clock,
+            transport=httpx2.MockTransport(server),
+            run_tests=FakeTests(),
+        )
+        out, err = capsys.readouterr()
+        assert code == 0, err
+        return out
+
+    cli.main(["init", str(root)])
+    (root / ".miyagi" / "settings.toml").write_text(
+        '[complete]\nkind = "openai-compatible"\nmodel = "local"\n'
+        'base_url = "http://127.0.0.1:8080/v1"\n'
+    )
+    miyagi(
+        "new",
+        "sh/workers",
+        "--language",
+        "bash",
+        "--test-command",
+        "for t in test_*.sh; do sh $t || exit 1; done",
+    )
+    step = root / "katas" / "sh" / "workers" / "steps" / "01-start"
+    miyagi("prompt", "add", "sh/workers", "1", "pool")
+    miyagi("prompt", "add", "sh/workers", "1", "reset")
+    for n, slug in ((1, "pool"), (2, "reset")):
+        folder = step / "prompts" / f"0{n}-{slug}"
+        (folder / "PROMPT.md").write_text(f"- print {slug}\n")
+        (folder / ".reference" / f"{slug}.sh").write_text(f"echo {slug}\n")
+        assert "fail with the stubs" in miyagi("prompt", "complete", "sh/workers", "1", str(n))
+
+    assert "All katas are valid" in miyagi("source-check")
+    assert (
+        miyagi("source-verify", "sh/workers")
+        == "step 1 start/pool: pass\nstep 1 start/reset: pass\n"
+    )
+    assert "Print `pool`." in miyagi("start", "sh/workers")
+    work = root / "work" / "sh" / "workers"
+    assert (work / "pool.sh").read_text() == "# print pool\n"
+    assert "Print `reset`." in miyagi("advance")
+    assert sorted(p.name for p in work.iterdir()) == [
+        "PROMPT.md",
+        "pool.sh",
+        "reset.sh",
+        "test_pool.sh",
+        "test_reset.sh",
+    ]
