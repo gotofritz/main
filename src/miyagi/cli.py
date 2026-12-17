@@ -14,6 +14,7 @@ from miyagi.durations import format_duration, parse_duration
 from miyagi.instance import find_instance, init_instance
 from miyagi.services import OUTCOMES, Ctx, catalogue, log, open_ctx, schedule, sessions
 from miyagi.services.verify import verify
+from miyagi.terminal import Terminal, detect
 
 if TYPE_CHECKING:
     import httpx2
@@ -29,10 +30,12 @@ def main(
     *,
     clock: Clock | None = None,
     transport: httpx2.BaseTransport | None = None,
+    terminal: Terminal | None = None,
 ) -> int:
-    """Run one command; the exit status. `transport` stands in for the network in tests."""
+    """Run one command; the exit status. `transport` and `terminal` stand in for tests."""
     args = _parser().parse_args(_split_log_actions(sys.argv[1:] if argv is None else argv))
     args.transport = transport
+    args.terminal = terminal or detect(os.environ)
     if args.command is None:
         _parser().print_help(sys.stderr)
         return 2
@@ -125,7 +128,7 @@ def _parser() -> argparse.ArgumentParser:
 
     p = command("start", "start or continue a kata")
     p.add_argument("kata")
-    p.add_argument("--timebox", type=_duration, help="how long this sitting is meant to be")
+    _start_options(p)
     command("advance", "move to the active step's next prompt; the clock carries on")
     command("pause", "pause the running attempt")
     command("resume", "resume the paused attempt")
@@ -136,6 +139,10 @@ def _parser() -> argparse.ArgumentParser:
     p = command("abandon", "discard the current attempt, or --run the whole run")
     p.add_argument("kata", nargs="?", help="default: the active one")
     p.add_argument("--run", action="store_true", dest="whole_run")
+    p.add_argument("--restart", action="store_true", help="then start the kata again")
+    _start_options(p)
+    p = command("pane", "open a terminal pane in the active or named kata's workspace")
+    p.add_argument("kata", nargs="?", help="default: the active one")
     command("status", "show the active and parked attempts")
     command("reveal", "show the active step's reference implementation")
 
@@ -191,6 +198,13 @@ def _parser() -> argparse.ArgumentParser:
     p = command("serve", "serve the web UI on 127.0.0.1")
     p.add_argument("--port", type=int, default=7531)
     return parser
+
+
+def _start_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--timebox", type=_duration, help="how long this sitting is meant to be")
+    parser.add_argument(
+        "--no-pane", action="store_false", dest="pane", help="do not open a terminal pane"
+    )
 
 
 def _duration(text: str) -> int:
@@ -346,7 +360,26 @@ def _start(ctx: Ctx, args: argparse.Namespace) -> int:
     print(f"Workspace: {started.workspace}")
     print(f"Tests: {started.test_command or '-'}\n")
     print(started.prompt)
+    if args.pane and (failure := args.terminal.open_pane(started.workspace)):
+        print(f"miyagi: Could not open a pane: {failure}", file=sys.stderr)
     return 0
+
+
+def _pane(ctx: Ctx, args: argparse.Namespace) -> int:
+    terminal: Terminal = args.terminal
+    if terminal.name is None:
+        raise MiyagiError("no way to open a pane in this terminal (miyagi knows cmux)")
+    address = args.kata or _active_address(ctx)
+    if address is None:
+        raise MiyagiError("no attempt is active; name a kata")
+    if failure := terminal.open_pane(sessions.workspace(ctx, ctx.kata(address))):
+        raise MiyagiError(f"could not open a pane: {failure}")
+    return 0
+
+
+def _active_address(ctx: Ctx) -> str | None:
+    active = sessions.status(ctx).active
+    return active.address if active else None
 
 
 def _advance(ctx: Ctx, _: argparse.Namespace) -> int:
@@ -386,7 +419,11 @@ def _done(ctx: Ctx, args: argparse.Namespace) -> int:
 
 
 def _abandon(ctx: Ctx, args: argparse.Namespace) -> int:
+    address = args.kata or _active_address(ctx)
     print(sessions.abandon(ctx, args.kata, whole_run=args.whole_run))
+    if args.restart and address is not None:
+        args.kata = address
+        return _start(ctx, args)
     return 0
 
 
@@ -590,6 +627,7 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "park": _park,
     "done": _done,
     "abandon": _abandon,
+    "pane": _pane,
     "status": _status,
     "reveal": _reveal,
     "log": _log,

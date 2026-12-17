@@ -142,7 +142,8 @@ miyagi park                                   # stop for today, keep the step an
 miyagi status                                 # time so far, timebox left or overrun
 miyagi reveal                                 # show the prompt's reference (recorded)
 miyagi done easy|normal|hard|wrong [--note "..."]
-miyagi abandon [kata] [--run]                 # drop the attempt, or the whole run
+miyagi abandon [kata] [--run] [--restart]     # drop the attempt or run; --restart starts again
+miyagi pane [kata]                            # in cmux: a pane in the workspace (start opens one)
 ```
 
 `start` empties the workspace for a new run, then copies in each step's

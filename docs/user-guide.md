@@ -19,6 +19,7 @@ This guide covers what miyagi does today. For how it is built, see the
 - [The log](#the-log)
 - [What to practise next](#what-to-practise-next)
 - [The web UI](#the-web-ui)
+- [Terminal integration](#terminal-integration)
 - [Command reference](#command-reference)
 
 ## Install
@@ -356,7 +357,9 @@ attempt, starts the next step of a run in progress, or begins a new run. It
 prints the prompt, the workspace folder, `work/python/fizzbuzz/`, where
 you find `PROMPT.md`, the tests and any starter files, and the test command
 to run there (the `Tests:` line). Open the folder in your editor and run that
-command in it; `advance` prints it again for the next prompt.
+command in it; `advance` prints it again for the next prompt. In cmux,
+`start` also opens a pane below, already in the workspace (see
+[Terminal integration](#terminal-integration)); `--no-pane` skips it.
 
 A new run empties the workspace first. Later steps and prompts are copied on
 top of your work, replacing files of the same name and keeping the rest.
@@ -402,7 +405,13 @@ attempts.
 miyagi park                           # keep the step and prompt for another day
 miyagi abandon                        # drop the active attempt
 miyagi abandon python/fizzbuzz --run  # drop the whole run
+miyagi abandon --restart              # drop the attempt and start the step again
+miyagi abandon --run --restart        # drop the run and begin a new one
 ```
+
+`--restart` runs `start` straight after, so it takes `start`'s `--timebox` and
+`--no-pane` too. A new run begins with an empty workspace; a restarted step
+keeps what is in it.
 
 Parked attempts are listed by `status` and `next`, and `start` picks them up
 where you left off, at the same prompt.
@@ -457,6 +466,26 @@ browser, and the other way round.
 
 It listens on this machine only (`127.0.0.1`) and has no login.
 
+## Terminal integration
+
+miyagi can act on the terminal it runs in. The only terminal it knows is
+[cmux](https://cmux.com): when `CMUX_WORKSPACE_ID` is set, which cmux does in
+every terminal it opens, miyagi uses it. Anywhere else nothing happens, and
+nothing needs setting up either way.
+
+In cmux, `start` (and `abandon --restart`) opens a pane below the current one,
+already `cd`'d into the workspace, by running
+
+```bash
+cmux new-pane --direction down --command 'cd <workspace>'
+```
+
+`miyagi pane` opens one again if you closed it, in the active attempt's
+workspace, or in a kata's with `miyagi pane python/fizzbuzz`. `advance` opens
+none: the workspace is the same folder. If cmux cannot open the pane, miyagi
+says why in one line and carries on. To turn the integration off, pass
+`--no-pane`, or set `MIYAGI_TERMINAL=none` in your shell.
+
 ## Command reference
 
 `miyagi --help` lists every command; `miyagi <command> --help` shows its
@@ -481,7 +510,8 @@ options.
 | `pause`, `resume` | stop and restart the clock |
 | `park` | stop for now; continue another day |
 | `done <outcome>` | finish the active step |
-| `abandon [kata]` | discard the attempt, or `--run` the whole run |
+| `abandon [kata]` | discard the attempt, or `--run` the whole run; `--restart` starts again |
+| `pane [kata]` | open a terminal pane in the workspace (cmux) |
 | `status` | the active and parked attempts |
 | `reveal` | the current prompt's reference solution |
 | `log` | runs; also `log add\|edit\|rm` |

@@ -16,6 +16,7 @@ import pytest
 from miyagi import cli
 from miyagi.clock import FixedClock
 from miyagi.instance import Instance
+from miyagi.terminal import Plain, Terminal
 
 MakeKata = Callable[..., Path]
 SCRIPT = Path(sys.executable).parent / "miyagi"
@@ -34,8 +35,17 @@ def run(
 ) -> Callable[..., Result]:
     """Run `miyagi --root <instance> ...` in this process."""
 
-    def _run(*args: str, transport: httpx2.BaseTransport | None = None) -> Result:
-        code = cli.main(["--root", str(instance.root), *args], clock=clock, transport=transport)
+    def _run(
+        *args: str,
+        transport: httpx2.BaseTransport | None = None,
+        terminal: Terminal | None = None,
+    ) -> Result:
+        code = cli.main(
+            ["--root", str(instance.root), *args],
+            clock=clock,
+            transport=transport,
+            terminal=terminal or Plain(),
+        )
         captured = capsys.readouterr()
         return Result(code, captured.out, captured.err)
 
@@ -502,3 +512,84 @@ def test_prompt_add_and_complete(
     failed = run("prompt", "complete", "2", transport=completions(broken))
     assert failed.code == 1
     assert "boom" in failed.out
+
+
+class FakeTerminal(Plain):
+    """A terminal that records the panes asked for, and can fail."""
+
+    name: str | None = "fake"
+
+    def __init__(self, failure: str | None = None) -> None:
+        self.panes: list[Path] = []
+        self.failure = failure
+
+    def open_pane(self, folder: Path, *, direction: str = "down") -> str | None:
+        """Record the folder; answer with the set failure."""
+        del direction
+        self.panes.append(folder)
+        return self.failure
+
+
+def test_start_opens_a_pane_in_the_workspace(
+    run: Run, make_kata: MakeKata, instance: Instance
+) -> None:
+    """`start` opens a pane in the workspace; `--no-pane` and `advance` do not."""
+    make_kata("python/fizzbuzz", kata_id="k1")
+    terminal = FakeTerminal()
+
+    assert run("start", "python/fizzbuzz", terminal=terminal).code == 0
+    run("park")
+    run("start", "python/fizzbuzz", "--no-pane", terminal=terminal)
+
+    assert terminal.panes == [instance.work_dir / "python/fizzbuzz"]
+
+
+def test_a_pane_that_fails_does_not_fail_start(run: Run, make_kata: MakeKata) -> None:
+    """The terminal's reason is one line on stderr; `start` still succeeds."""
+    make_kata("python/fizzbuzz", kata_id="k1")
+
+    started = run("start", "python/fizzbuzz", terminal=FakeTerminal("`cmux` was not found"))
+
+    assert started.code == 0
+    assert "Could not open a pane: `cmux` was not found" in started.err
+    assert "running" in run("status").out
+
+
+def test_pane_on_demand(run: Run, make_kata: MakeKata, instance: Instance) -> None:
+    """`pane` opens one for the active attempt or a named kata; it says why it cannot."""
+    make_kata("python/fizzbuzz", kata_id="k1")
+    make_kata("python/roman", kata_id="k2")
+    terminal = FakeTerminal()
+
+    assert run("pane", terminal=terminal).code == 1
+    run("start", "python/fizzbuzz", "--no-pane")
+    assert run("pane", terminal=terminal).code == 0
+    assert run("pane", "python/roman", terminal=terminal).code == 0
+    plain = run("pane")
+
+    assert terminal.panes == [
+        instance.work_dir / "python/fizzbuzz",
+        instance.work_dir / "python/roman",
+    ]
+    assert plain.code == 1
+    assert "no way to open a pane" in plain.err
+
+
+def test_abandon_and_restart(run: Run, make_kata: MakeKata, instance: Instance) -> None:
+    """`--restart` starts the kata again: the same step, or with `--run` a new run."""
+    make_kata("python/fizzbuzz", kata_id="k1", steps=("01-parse", "02-evaluate"))
+    run("start", "python/fizzbuzz")
+    run("done", "easy")
+    run("start", "python/fizzbuzz")
+    terminal = FakeTerminal()
+
+    again = run("abandon", "--restart", "--timebox", "10m", terminal=terminal)
+    assert "Abandoned python/fizzbuzz step 2/2" in again.out
+    assert "Started python/fizzbuzz step 2/2" in again.out
+    assert terminal.panes == [instance.work_dir / "python/fizzbuzz"]
+    (instance.work_dir / "python/fizzbuzz/mine.py").write_text("x")
+
+    fresh = run("abandon", "python/fizzbuzz", "--run", "--restart", "--no-pane", terminal=terminal)
+    assert "Started python/fizzbuzz step 1/2" in fresh.out
+    assert not (instance.work_dir / "python/fizzbuzz/mine.py").exists()
+    assert len(terminal.panes) == 1

@@ -6,8 +6,9 @@
 - `docs/user-guide.md` — how to use the app
 - The Architecture section below
 - `openspec/specs/` — what the app does today; `openspec/changes/` — what is
-  proposed, applied in order: `add-prompt-scaffolding`, `add-kata-hints`
-  (`add-kata-orchestrator` and `add-step-prompts` are built and archived)
+  proposed, applied in order: `add-prompt-scaffolding`, `add-cmux-integration`,
+  `add-terminal-pane`, `add-kata-hints` (`add-kata-orchestrator` and
+  `add-step-prompts` are built and archived; all but `add-kata-hints` are built)
 
 ## Project Rules
 
@@ -53,6 +54,7 @@ instance.py        finding an instance, reading and writing kata files
 store.py           SQLite: connection, append-only migrations, queries
 llm/               providers (Anthropic, OpenAI-compatible)
 clock.py           injected time
+terminal.py        the terminal miyagi runs in (cmux, or nothing)
 ```
 
 Dependencies point down. The CLI and the web UI never hold a rule of their
@@ -76,7 +78,9 @@ Easy to break, and not obvious from any one file:
   per kata, enforced by partial unique indexes.
 - **Migrations are append-only.** Never edit one; add one.
 - **miyagi never runs the user's work.** The only code it runs is `verify`
-  (a kata's references against its own tests, in a scratch folder).
+  (a kata's references against its own tests, in a scratch folder). The only
+  other program it runs is the terminal's own command (`cmux`), and only
+  `terminal.py` knows about it; a failing one never fails a command.
 - **LLM calls only from `prompt complete`, `hint` and `llm check`**,
   and a failing provider never changes state or blocks practice. API keys
   come from the environment only.
