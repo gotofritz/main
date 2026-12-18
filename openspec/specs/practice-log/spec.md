@@ -9,7 +9,7 @@ practised, how often and how well.
 ## Requirements
 
 ### Requirement: Log contents
-The log SHALL hold every completed run: kata, start, finish, total duration and outcome, and for each step its outcome, duration, note, whether its reference was revealed, the prompt it reached out of its prompt count, and who reported the outcome (always `user` in this change). A result logged before prompts existed, or added after the fact, SHALL count as having reached its only prompt.
+The log SHALL hold every completed run: kata, start, finish, total duration and outcome, and for each step its outcome, duration, note, whether its reference was revealed, the prompt it reached out of its prompt count, and who reported the outcome (always `user` for now). A result logged before prompts existed, or added after the fact, SHALL count as having reached its only prompt.
 
 #### Scenario: Run logged
 - **WHEN** the user finishes the last step of a run

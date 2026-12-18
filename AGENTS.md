@@ -6,10 +6,8 @@
 - `docs/user-guide.md` — how to use the app
 - The Architecture section below
 - `openspec/specs/` — what the app does today; `openspec/changes/` — what is
-  proposed, applied in order: `add-prompt-scaffolding`, `add-cmux-integration`,
-  `add-terminal-pane`, `add-practice-tests`, `add-kata-hints`
-  (`add-kata-orchestrator` and `add-step-prompts` are built and archived; all
-  but `add-kata-hints` are built)
+  proposed and not built yet (`add-kata-hints`); `openspec/changes/archive/`
+  — every built change
 
 ## Project Rules
 
@@ -24,7 +22,7 @@ miyagi is a personal kata orchestrator: one user, on their own machine,
 trusted. It prepares katas, times practice, records outcomes and schedules
 reviews; the user practises in their own editor and shell. Behaviour lives in
 the OpenSpec specs; this section is the shape that holds them together. Until
-the two changes left in `openspec/changes/` are built, it describes the target.
+`add-kata-hints` is built, it describes the target.
 
 ### App and instance
 
@@ -112,6 +110,22 @@ Required flow:
 3. Implement minimal fix
 4. Refactor with tests green
 5. Run `make qa` before PR
+
+### Scenarios and tests
+
+Every scenario in `openspec/specs/` has at least one test tagged with it:
+
+```python
+@pytest.mark.scenario("practice-log", "Run logged")
+def test_completed_run_is_logged(...) -> None:
+```
+
+`make scenarios` (part of `make qa`) fails on a scenario with no test, a tag
+naming no scenario, or a scenario name used twice in one spec. Scenarios in
+`openspec/changes/` are proposals and are not checked: archive a change once
+it is built (`openspec archive <change>`), which moves its scenarios into
+`openspec/specs/`, and tag their tests in the same PR. When you change a
+scenario, change its tags; when you remove one, remove them.
 
 `make test ARGS="<path or -k expr>"` is the fast loop: plain pytest, no
 coverage. `make qa` runs the whole suite through `make test-cov`, which fails
