@@ -1,5 +1,7 @@
 """Python stubs built from a reference with `ast`, no LLM."""
 
+import pytest
+
 from miyagi.services.stubs import python_stub, script_dependencies
 
 REFERENCE = '''\
@@ -82,6 +84,7 @@ class Pool:
 '''
 
 
+@pytest.mark.scenario("prompt-scaffolding", "Stubs from the reference")
 def test_signatures_and_docstrings_stay_bodies_go() -> None:
     """Every def keeps its signature and docstring; variables stay; bodies and main go."""
     assert python_stub(REFERENCE) == EXPECTED

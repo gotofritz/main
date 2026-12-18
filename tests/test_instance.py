@@ -25,6 +25,8 @@ MakeKata = Callable[..., Path]
 MakePrompts = Callable[..., list[Path]]
 
 
+@pytest.mark.scenario("kata-catalogue", "Init")
+@pytest.mark.scenario("llm-providers", "Placeholder settings")
 def test_init_makes_the_instance(tmp_path: Path) -> None:
     """Init makes the instance."""
     instance = init_instance(tmp_path / "my-katas")
@@ -39,6 +41,7 @@ def test_init_makes_the_instance(tmp_path: Path) -> None:
     assert instance.root == tmp_path / "my-katas"
 
 
+@pytest.mark.scenario("kata-catalogue", "Already an instance")
 def test_init_refuses_an_instance(instance: Instance) -> None:
     """Init refuses an instance."""
     before = sorted(instance.root.rglob("*"))
@@ -58,6 +61,7 @@ def test_find_prefers_root_then_env_then_cwd(tmp_path: Path) -> None:
     assert find_instance(root=None, env={}, cwd=a).root == a
 
 
+@pytest.mark.scenario("kata-catalogue", "From a subfolder")
 def test_find_from_a_subfolder(instance: Instance) -> None:
     """Find from a subfolder."""
     sub = instance.work_dir / "python" / "fizzbuzz"
@@ -123,6 +127,8 @@ def test_parse_address() -> None:
         parse_address("fizzbuzz")
 
 
+@pytest.mark.scenario("kata-catalogue", "Step order")
+@pytest.mark.scenario("kata-catalogue", "Minimal step")
 def test_load_a_kata_with_steps_in_order(instance: Instance, make_kata: MakeKata) -> None:
     """Load a kata with steps in order."""
     path = make_kata("python/calc", kata_id="k1", steps=("02-evaluate", "01-parse"))
@@ -151,9 +157,11 @@ def test_load_a_kata_with_steps_in_order(instance: Instance, make_kata: MakeKata
     assert prompt.files() == ["PROMPT.md", "test_calc.py"]
     assert prompt.reference_files() == [("calc.py", "secret")]
     assert kata.steps[0].starter_files() == []
+    assert len(kata.steps[1].prompts) == 1
     assert kata.steps[1].prompts[0].reference_files() == []
 
 
+@pytest.mark.scenario("kata-catalogue", "Hand edit")
 def test_hand_edit_is_read(instance: Instance, make_kata: MakeKata) -> None:
     """Hand edit is read."""
     path = make_kata("python/calc", kata_id="k1")
@@ -229,6 +237,7 @@ def test_renumber_steps_keeps_the_given_order(instance: Instance, make_kata: Mak
     assert (steps / "01-c" / "prompts" / "01-c" / "PROMPT.md").read_text() == "# 03-c\n"
 
 
+@pytest.mark.scenario("kata-catalogue", "Step with prompts")
 def test_a_step_made_of_prompts(
     instance: Instance, make_kata: MakeKata, make_prompts: MakePrompts
 ) -> None:
@@ -249,6 +258,7 @@ def test_a_step_made_of_prompts(
     assert loaded.starter_files() == ["fakenet.py"]
 
 
+@pytest.mark.scenario("kata-catalogue", "Step without prompts")
 def test_a_step_without_prompts_is_valid(instance: Instance, make_kata: MakeKata) -> None:
     """An empty step folder, or an empty prompts/, is a step with no prompts yet."""
     path = make_kata("python/calc", kata_id="k1", steps=("01-a", "02-b"))
@@ -262,6 +272,9 @@ def test_a_step_without_prompts_is_valid(instance: Instance, make_kata: MakeKata
     assert katas[0].steps[0].starter_files() == []
 
 
+@pytest.mark.scenario("kata-catalogue", "Both forms")
+@pytest.mark.scenario("kata-catalogue", "Invalid prompt folder")
+@pytest.mark.scenario("kata-catalogue", "Prompt without PROMPT.md")
 def test_prompt_problems(
     instance: Instance, make_kata: MakeKata, make_prompts: MakePrompts
 ) -> None:

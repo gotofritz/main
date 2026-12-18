@@ -12,6 +12,9 @@ from miyagi.services import Ctx, catalogue, log, schedule, sessions
 MakeKata = Callable[..., Path]
 
 
+@pytest.mark.scenario("practice-schedule", "Normal from new")
+@pytest.mark.scenario("practice-schedule", "Easy twice")
+@pytest.mark.scenario("practice-schedule", "Wrong resets")
 @pytest.mark.parametrize(
     ("outcomes", "box"),
     [
@@ -33,6 +36,7 @@ def test_box_fold(outcomes: tuple[str, ...], box: int | None) -> None:
     assert schedule.box_of(list(outcomes)) == box
 
 
+@pytest.mark.scenario("practice-schedule", "Due after interval")
 @pytest.mark.parametrize(
     ("box", "due"), [(1, date(2026, 12, 2)), (3, date(2026, 12, 8)), (5, date(2026, 12, 31))]
 )
@@ -41,6 +45,7 @@ def test_due_after_interval(box: int, due: date) -> None:
     assert schedule.due_on(date(2026, 12, 1), box) == due
 
 
+@pytest.mark.scenario("practice-schedule", "New kata")
 def test_new_kata_has_no_box_and_is_due_now(ctx: Ctx, make_kata: MakeKata) -> None:
     """New kata has no box and is due now."""
     make_kata("python/a", kata_id="k1")
@@ -50,6 +55,7 @@ def test_new_kata_has_no_box_and_is_due_now(ctx: Ctx, make_kata: MakeKata) -> No
     assert (view.schedule.box, view.schedule.due) == (None, None)
 
 
+@pytest.mark.scenario("practice-schedule", "Correction")
 def test_correction_changes_the_schedule(ctx: Ctx, make_kata: MakeKata, clock: FixedClock) -> None:
     """Correction changes the schedule."""
     make_kata("python/a", kata_id="k1")
@@ -63,6 +69,7 @@ def test_correction_changes_the_schedule(ctx: Ctx, make_kata: MakeKata, clock: F
     assert catalogue.kata_view(ctx, "python/a").schedule == schedule.Schedule(1, date(2026, 12, 3))
 
 
+@pytest.mark.scenario("practice-schedule", "Run in progress")
 def test_run_in_progress_does_not_move_the_box(ctx: Ctx, make_kata: MakeKata) -> None:
     """Run in progress does not move the box."""
     make_kata("python/a", kata_id="k1", steps=("01-x", "02-y"))
@@ -73,6 +80,7 @@ def test_run_in_progress_does_not_move_the_box(ctx: Ctx, make_kata: MakeKata) ->
     assert catalogue.kata_view(ctx, "python/a").schedule.box == 2
 
 
+@pytest.mark.scenario("practice-schedule", "Big kata comes back in order")
 def test_big_kata_comes_back_in_order(ctx: Ctx, make_kata: MakeKata, clock: FixedClock) -> None:
     """Big kata comes back in order."""
     make_kata("python/big", kata_id="k1", steps=("01-a", "02-b", "03-c", "04-d"))
@@ -134,6 +142,7 @@ def test_next_order(ctx: Ctx, make_kata: MakeKata, clock: FixedClock) -> None:
     assert len(schedule.what_next(ctx).items) == 5
 
 
+@pytest.mark.scenario("practice-schedule", "Nothing due")
 def test_nothing_due_names_the_soonest(ctx: Ctx, make_kata: MakeKata) -> None:
     """Nothing due names the soonest."""
     make_kata("python/a", kata_id="k1")

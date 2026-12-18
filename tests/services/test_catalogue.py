@@ -16,6 +16,7 @@ def _step_names(ctx: Ctx, address: str) -> list[str]:
     return sorted(p.name for p in (ctx.instance.katas_dir / address / "steps").iterdir())
 
 
+@pytest.mark.scenario("kata-catalogue", "Create")
 def test_new_writes_the_kata(ctx: Ctx) -> None:
     """New writes the kata."""
     kata = catalogue.new_kata(
@@ -42,6 +43,7 @@ def test_new_with_a_title(ctx: Ctx) -> None:
     assert catalogue.new_kata(ctx, "python/fizzbuzz", title="Fizz Buzz").title == "Fizz Buzz"
 
 
+@pytest.mark.scenario("kata-catalogue", "Address taken")
 def test_new_refuses_a_taken_address(ctx: Ctx) -> None:
     """New refuses a taken address."""
     catalogue.new_kata(ctx, "python/fizzbuzz")
@@ -53,6 +55,7 @@ def test_new_refuses_a_taken_address(ctx: Ctx) -> None:
     assert toml.read_text() == before
 
 
+@pytest.mark.scenario("kata-catalogue", "Loose name")
 def test_new_slugifies_the_names(ctx: Ctx) -> None:
     """New turns loose names into kebab-case ones."""
     kata = catalogue.new_kata(ctx, "Real Python/Fizz Buzz")
@@ -60,6 +63,7 @@ def test_new_slugifies_the_names(ctx: Ctx) -> None:
     assert kata.address == "real-python/fizz-buzz"
 
 
+@pytest.mark.scenario("kata-catalogue", "Invalid name")
 def test_new_refuses_a_name_with_nothing_to_keep(ctx: Ctx) -> None:
     """New refuses a name that has no letter or digit."""
     with pytest.raises(MiyagiError, match="kebab-case"):
@@ -67,6 +71,7 @@ def test_new_refuses_a_name_with_nothing_to_keep(ctx: Ctx) -> None:
     assert not (ctx.instance.katas_dir / "python").exists()
 
 
+@pytest.mark.scenario("kata-catalogue", "Add a step")
 def test_add_a_step_at_the_end_or_a_position(ctx: Ctx) -> None:
     """Add a step at the end or a position."""
     catalogue.new_kata(ctx, "python/fizzbuzz")
@@ -100,6 +105,7 @@ def test_add_a_step_slugifies_its_name(ctx: Ctx) -> None:
     assert step.path.name == "02-evaluate-it"
 
 
+@pytest.mark.scenario("kata-catalogue", "Move a step")
 def test_move_a_step(ctx: Ctx, make_kata: MakeKata) -> None:
     """Move a step."""
     make_kata("python/calc", kata_id="k1", steps=("01-a", "02-b", "03-c"))
@@ -111,6 +117,7 @@ def test_move_a_step(ctx: Ctx, make_kata: MakeKata) -> None:
         catalogue.move_step(ctx, "python/calc", from_position=4, to_position=1)
 
 
+@pytest.mark.scenario("kata-catalogue", "Last step")
 def test_remove_a_step_but_never_the_last(ctx: Ctx, make_kata: MakeKata) -> None:
     """Remove a step but never the last."""
     make_kata("python/calc", kata_id="k1", steps=("01-a", "02-b"))
@@ -139,6 +146,7 @@ def test_invalid_kata_is_skipped_with_a_warning(ctx: Ctx, make_kata: MakeKata) -
     assert [p.path.name for p in catalogue.check(ctx)] == ["01-start"]
 
 
+@pytest.mark.scenario("kata-catalogue", "Move")
 def test_move_keeps_history(ctx: Ctx, make_kata: MakeKata) -> None:
     """Move keeps history."""
     make_kata("python/fizzbuzz", kata_id="k1")
@@ -162,6 +170,7 @@ def test_move_slugifies_the_target(ctx: Ctx, make_kata: MakeKata) -> None:
     assert kata.address == "rust/fizz-buzz"
 
 
+@pytest.mark.scenario("kata-catalogue", "Move")
 def test_move_by_hand_keeps_history(ctx: Ctx, make_kata: MakeKata) -> None:
     """Move by hand keeps history."""
     path = make_kata("python/fizzbuzz", kata_id="k1")
@@ -172,6 +181,7 @@ def test_move_by_hand_keeps_history(ctx: Ctx, make_kata: MakeKata) -> None:
     assert catalogue.kata_view(ctx, "go/fizzbuzz").summary.runs == 1
 
 
+@pytest.mark.scenario("kata-catalogue", "Target taken")
 def test_move_refuses_a_taken_target(ctx: Ctx, make_kata: MakeKata) -> None:
     """Move refuses a taken target."""
     make_kata("python/a", kata_id="k1")
@@ -182,6 +192,7 @@ def test_move_refuses_a_taken_target(ctx: Ctx, make_kata: MakeKata) -> None:
     assert (ctx.instance.katas_dir / "python/a").is_dir()
 
 
+@pytest.mark.scenario("kata-catalogue", "Delete")
 def test_remove_keeps_history(ctx: Ctx, make_kata: MakeKata) -> None:
     """Remove keeps history."""
     make_kata("python/fizzbuzz", kata_id="k1")
