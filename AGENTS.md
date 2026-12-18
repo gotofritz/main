@@ -94,6 +94,41 @@ this section.
 
 ## Workflow
 
+### The change cycle: explore, propose, apply, archive
+
+A change to what the app does starts as an OpenSpec change
+(`openspec/changes/<name>/`: proposal, design, tasks, delta spec) and goes
+through these steps in this order. Invoke the skill for each
+(`/openspec-explore`, `/openspec-propose`, `/openspec-apply-change`,
+`/openspec-archive-change`) rather than doing its work by hand. A user's "go",
+or answers to your questions, is not a reason to skip a step.
+
+1. **Explore** (`/openspec-explore`): read the issue, the code and the specs,
+   and report findings and open questions. No code, no OpenSpec files, no
+   branch and no PR. Asked to "explore" or "look at" an issue, stop here
+2. **Propose** (`/openspec-propose`): write the proposal, delta spec, design
+   and tasks. OpenSpec files and a **draft** PR only: no code and no tests, in
+   this step or in the same turn as the proposal. Open the draft PR once the
+   proposal is pushed, then **stop and wait for the user's review**. A bug fix
+   that makes the app do what its spec already says needs no change: say so,
+   and go to apply
+3. **Iterate** on the proposal (`/openspec-update-change`) for as many rounds
+   as the user wants, on the same branch and PR. Changed requirements change
+   the spec first, never only the code
+4. **Apply** (`/openspec-apply-change`), only once the user has accepted the
+   proposal: tests first, then the code (TDD below), ticking `tasks.md` as you
+   go. When the build is done and the change is archived (step 5), mark the PR
+   **ready for review**
+5. **Archive** (`/openspec-archive-change`) in the same PR that builds the
+   change, before it is marked ready, so its scenarios are in
+   `openspec/specs/` and `make scenarios` checks their tests. A PR with its
+   change still in `openspec/changes/` stays a draft
+
+If you are about to write code with no accepted proposal for a change in
+behaviour, stop and go back to step 1 or 2.
+
+### Test first
+
 Use TDD (`red → green → refactor`).
 
 Reference: `.claude/skills/tdd/SKILL.md` (the `tdd` skill)
