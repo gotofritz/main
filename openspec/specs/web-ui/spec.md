@@ -53,8 +53,12 @@ When a running attempt's timebox is spent, an open page of the web UI SHALL show
 - **THEN** the page shows that the timebox is spent and offers to park or finish
 
 ### Requirement: Never shows reference or work
-The web UI SHALL NOT show the contents of a `.reference/` folder except through reveal, nor show, edit or run the files in a workspace.
+The web UI SHALL NOT show the contents of a `.reference/` folder except through reveal, nor show or edit the files in a workspace. It SHALL run the workspace's tests only as advance and finish do in the CLI, without `--force`.
 
 #### Scenario: Kata page
 - **WHEN** the user opens a kata page
 - **THEN** it shows each step's prompt and file names but no reference contents
+
+#### Scenario: Failing tests in the browser
+- **WHEN** the tests fail and the user presses Advance
+- **THEN** the page shows the refusal and the attempt stays at its prompt

@@ -16,7 +16,7 @@ A run SHALL be one pass through a kata's steps in order; each step in a run is p
 - **THEN** the system refuses, names the active attempt, and changes nothing
 
 ### Requirement: Start or continue
-`miyagi start <kata>` SHALL continue the kata's parked attempt at the prompt it had reached if there is one, else start an attempt on the first prompt of the next step of its run in progress, else start a new run at step 1, prompt 1. It SHALL print the current prompt and the workspace path.
+`miyagi start <kata>` SHALL continue the kata's parked attempt at the prompt it had reached if there is one, else start an attempt on the first prompt of the next step of its run in progress, else start a new run at step 1, prompt 1. It SHALL print the current prompt and the workspace path. It SHALL refuse to start a step with no prompts yet, recording nothing and leaving the workspace alone.
 
 #### Scenario: New run
 - **WHEN** `python/fizzbuzz` has no run in progress and the user runs `miyagi start python/fizzbuzz`
@@ -29,6 +29,10 @@ A run SHALL be one pass through a kata's steps in order; each step in a run is p
 #### Scenario: Continue parked
 - **WHEN** step 2's attempt was parked at prompt 3 and the user starts the kata
 - **THEN** that same attempt is running again at prompt 3, which is printed, and its workspace is untouched
+
+#### Scenario: Step without prompts
+- **WHEN** the next step has no prompts yet and the user starts the kata
+- **THEN** the system refuses, says to add one with `miyagi prompt add`, and records nothing
 
 ### Requirement: Workspace
 The workspace SHALL be `work/<skillset>/<kata>/`. A new run SHALL empty it. Starting a step SHALL copy in the step's own starter files and then its first prompt's starter files and tests, overwriting files of the same name and keeping the user's other files, and write that prompt's `PROMPT.md`. A `.reference/` folder SHALL never be copied.
@@ -75,7 +79,7 @@ An attempt's duration SHALL be the sum of the time it was running, across all it
 
 #### Scenario: Middle step
 - **WHEN** the user finishes step 1 of 3 with `hard`
-- **THEN** the step is logged as `hard` and the run stays in progress at step 2
+- **THEN** the step's attempt is finished as `hard`, the run stays in progress at step 2, and the log shows the run only once it is complete
 
 #### Scenario: Finished before the last prompt
 - **WHEN** the user runs `miyagi done hard` at prompt 3 of 5
@@ -90,7 +94,7 @@ An attempt's duration SHALL be the sum of the time it was running, across all it
 - **THEN** the system refuses, lists the four outcomes, and the attempt stays active
 
 ### Requirement: Abandon
-`miyagi abandon` SHALL discard the active or named kata's current attempt, leaving the run at that step. `miyagi abandon --run` SHALL discard the whole run in progress and its attempts.
+`miyagi abandon` SHALL discard the active or named kata's current attempt, leaving the run at that step. `miyagi abandon --run` SHALL discard the whole run in progress and its attempts. `--restart` SHALL then start the same kata as `miyagi start` would, with the same `--timebox` and `--no-pane` options.
 
 #### Scenario: Abandon attempt
 - **WHEN** the user abandons step 2's attempt
@@ -100,10 +104,18 @@ An attempt's duration SHALL be the sum of the time it was running, across all it
 - **WHEN** the user runs `miyagi abandon --run python/fizzbuzz`
 - **THEN** the kata has no run in progress and its log is as before the run began
 
+#### Scenario: Abandon and restart the step
+- **WHEN** the user runs `miyagi abandon --restart` on step 2's attempt
+- **THEN** a fresh attempt on step 2 is running and its prompt is printed
+
+#### Scenario: Abandon and restart the run
+- **WHEN** the user runs `miyagi abandon --run --restart python/fizzbuzz`
+- **THEN** a new run is running at step 1 with an emptied workspace
+
 ### Requirement: Status
 `miyagi status` SHALL show the active attempt (kata, step `k/n`, prompt `i/m`, running or paused, duration so far, timebox left or overrun) and every parked attempt with the prompt it reached.
 
-#### Scenario: Nothing active
+#### Scenario: Status with nothing active
 - **WHEN** no attempt is active and none is parked
 - **THEN** the system says so and exits with status 0
 
@@ -129,6 +141,36 @@ Runs and attempts SHALL be kept in the database, so they survive the terminal cl
 - **WHEN** the attempt is at the step's last prompt and the user runs `miyagi advance`
 - **THEN** the system refuses, suggests `miyagi done <outcome>`, and changes nothing
 
-#### Scenario: Nothing active
+#### Scenario: Advance with nothing active
 - **WHEN** no attempt is active and the user runs `miyagi advance`
 - **THEN** the system says so and changes nothing
+
+### Requirement: Run the tests
+`miyagi test` SHALL run the active prompt's test command (as `start` prints it) in the workspace, show its output, and exit with status 0 when it passes (exit status 0) and 1 otherwise. A kata without a test command SHALL say so and exit 0.
+
+#### Scenario: Passing
+- **WHEN** an attempt is active and its tests pass
+- **THEN** `miyagi test` says so and exits with status 0
+
+#### Scenario: Test with nothing active
+- **WHEN** no attempt is active
+- **THEN** `miyagi test` says so and exits with status 1
+
+### Requirement: Green before moving on
+`miyagi advance` and `miyagi done <outcome>` SHALL first run the tests as `miyagi test` does and refuse, changing nothing and suggesting `--force`, when they fail. `--force` SHALL skip the tests, and so SHALL `done wrong`. A kata without a test command SHALL never be refused.
+
+#### Scenario: Advance on failing tests
+- **WHEN** the tests fail and the user runs `miyagi advance`
+- **THEN** the system refuses, suggests `--force`, and the attempt stays at its prompt
+
+#### Scenario: Done on failing tests
+- **WHEN** the tests fail and the user runs `miyagi done easy`
+- **THEN** the system refuses and the attempt stays active
+
+#### Scenario: Forced
+- **WHEN** the tests fail and the user runs `miyagi advance --force`
+- **THEN** the attempt moves to the next prompt
+
+#### Scenario: Wrong needs no green
+- **WHEN** the tests fail and the user runs `miyagi done wrong`
+- **THEN** the step is logged as `wrong` without running the tests

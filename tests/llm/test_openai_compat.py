@@ -81,6 +81,7 @@ def raise_error(error: Exception) -> Handler:
     return handler
 
 
+@pytest.mark.scenario("llm-providers", "Local server down")
 @pytest.mark.parametrize(
     ("handler", "message"),
     [
@@ -142,3 +143,15 @@ def test_verbose_logs_the_request_and_the_raw_reply() -> None:
     assert "1 message" in lines[0]
     assert "200" in lines[1]
     assert reply.text in lines[1]
+
+
+@pytest.mark.scenario("prompt-scaffolding", "A reply that cannot be read")
+def test_verbose_shows_a_reply_that_cannot_be_read() -> None:
+    """A reply that is not a chat completion is logged in full before the error."""
+    lines: list[str] = []
+    reply = httpx2.Response(200, text="<html>busy</html>")
+
+    with pytest.raises(UnusableAnswerError, match="not a chat completion"):
+        provider(lambda _: reply, log=lines.append).complete(system="s", messages=[], schema=SCHEMA)
+
+    assert "<html>busy</html>" in lines[-1]

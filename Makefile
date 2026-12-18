@@ -10,8 +10,8 @@ SHELL := bash
 ARGS ?=
 TERRAFORM ?= terraform
 
-.PHONY: help audit coverage coverage-badge infra infra-env install lint lint-fix qa release test test-cov \
-	test-hooks typecheck
+.PHONY: help audit coverage coverage-badge infra infra-env install lint lint-fix qa release scenarios test \
+	test-cov test-hooks typecheck
 
 help: ## List the available targets
 	@echo "Usage: make <target> [VAR=value]"
@@ -62,7 +62,7 @@ lint-fix: ## Fix linting issues
 	uv run ruff check --fix src/ tests/
 	uv run ruff format src/ tests/
 
-qa: lint typecheck test-cov ## Run linting, type checking and tests with coverage
+qa: lint typecheck scenarios test-cov ## Run linting, type checking, the scenario check and tests with coverage
 
 # Run from a clean checkout. Leaves you on the new branch (or on a detached
 # origin/main if nothing is releasable); push it and open a PR. When the PR
@@ -77,6 +77,9 @@ release: ## Start a release branch: bump the version and CHANGELOG.md from the c
 	git add pyproject.toml uv.lock CHANGELOG.md; \
 	git commit -m "chore(release): v$$next"; \
 	echo "Push chore-release-v$$next and open a PR; CI tags v$$next when it merges."
+
+scenarios: ## Check every scenario in openspec/specs has a test tagged with it, and every tag a scenario
+	uv run pytest --tb=short --no-header -q tests/test_scenarios.py
 
 test: ## Run tests, without coverage (pass a path or other pytest args as ARGS="...")
 	uv run pytest --tb=short $(ARGS)

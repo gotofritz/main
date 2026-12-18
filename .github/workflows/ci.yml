@@ -43,6 +43,10 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --all-groups
 
+      # `make scenarios` reads the specs through the openspec command.
+      - name: Install OpenSpec
+        run: npm install -g @fission-ai/openspec@2.4.1
+
       - name: Run QA
         run: make qa
 

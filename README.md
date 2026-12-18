@@ -185,12 +185,15 @@ notice appears when its timebox is spent.
 
 ## Development
 
-Needs [uv](https://docs.astral.sh/uv/); Python 3.14 comes through it.
+Needs [uv](https://docs.astral.sh/uv/) (Python 3.14 comes through it) and
+[OpenSpec](https://github.com/Fission-AI/OpenSpec) (`npm install -g @fission-ai/openspec`),
+which `make scenarios` uses to read the specs.
 
 ```bash
 make install   # dependencies from uv.lock, and the pre-commit hooks
 make help      # every target
-make qa        # lint, type check, tests with coverage: what CI runs
+make qa        # lint, type check, scenario check, tests with coverage: what CI runs
+make scenarios # every openspec/specs scenario has a test tagged with it
 ```
 
 Releases: `make release` starts a release branch with the next version and its
