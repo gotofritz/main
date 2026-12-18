@@ -1,18 +1,20 @@
 """Match OpenSpec scenarios to the tests tagged with them.
 
-A spec scenario is a `#### Scenario: <name>` line in
-`openspec/specs/<capability>/spec.md`. A test covers it with
+Spec scenarios come from `openspec show --json`, so only what OpenSpec itself
+parses counts. A test covers one with
 `@pytest.mark.scenario("<capability>", "<name>")`, found by reading the test
 files' syntax trees, so a partial test run cannot hide a missing tag.
 """
 
 import ast
-import re
+import json
+import os
+import subprocess
 from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
-SCENARIO = re.compile(r"^#### Scenario:\s*(.+?)\s*$", re.MULTILINE)
+INSTALL = "npm install -g @fission-ai/openspec"
 
 
 class Scenario(NamedTuple):
@@ -26,12 +28,33 @@ class Scenario(NamedTuple):
         return f"{self.capability}: {self.name}"
 
 
-def spec_scenarios(specs_dir: Path) -> list[Scenario]:
-    """Every scenario of every `<capability>/spec.md` under `specs_dir`, in file order."""
+def _openspec(root: Path, openspec: str, *args: str) -> dict:
+    """Run `openspec <args> --json` in `root` and parse its answer."""
+    env = {**os.environ, "OPENSPEC_TELEMETRY": "0"}
+    try:
+        done = subprocess.run(
+            [openspec, *args, "--json"],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except FileNotFoundError:
+        raise RuntimeError(f"`{openspec}` was not found: {INSTALL}") from None
+    return json.loads(done.stdout)
+
+
+def spec_scenarios(root: Path, *, openspec: str = "openspec") -> list[Scenario]:
+    """Every scenario of every spec in `root/openspec/specs`, in OpenSpec's order."""
+    specs = _openspec(root, openspec, "list", "--specs")["specs"]
     return [
-        Scenario(spec.parent.name, name)
-        for spec in sorted(specs_dir.glob("*/spec.md"))
-        for name in SCENARIO.findall(spec.read_text())
+        Scenario(spec["id"], scenario["name"])
+        for spec in specs
+        for requirement in _openspec(
+            root, openspec, "show", spec["id"], "--type", "spec", "--no-interactive"
+        )["requirements"]
+        for scenario in requirement["scenarios"]
     ]
 
 

@@ -120,7 +120,8 @@ Every scenario in `openspec/specs/` has at least one test tagged with it:
 def test_completed_run_is_logged(...) -> None:
 ```
 
-`make scenarios` (part of `make qa`) fails on a scenario with no test, a tag
+`make scenarios` (part of `make qa`) reads the specs through `openspec show
+--json` and fails on a scenario with no test, a tag
 naming no scenario, or a scenario name used twice in one spec. Scenarios in
 `openspec/changes/` are proposals and are not checked: archive a change once
 it is built (`openspec archive <change>`), which moves its scenarios into

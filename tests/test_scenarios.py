@@ -2,29 +2,54 @@
 
 A test names the scenario it covers with
 `@pytest.mark.scenario("<capability>", "<scenario name>")`; `make scenarios`
-runs this file. Only `openspec/specs/` counts: a change's scenarios join it
+runs this file; it needs the `openspec` command. Only `openspec/specs/` counts: a change's scenarios join it
 when the change is archived.
 """
 
 from pathlib import Path
 
+import pytest
 from scenarios import Scenario, check, spec_scenarios, tagged_scenarios
 
 ROOT = Path(__file__).parent.parent
 
 
-def test_spec_scenarios_are_read_per_capability(tmp_path: Path) -> None:
-    """Spec scenarios are read per capability."""
-    spec = tmp_path / "practice-log/spec.md"
-    spec.parent.mkdir()
-    spec.write_text(
-        "### Requirement: Log\n#### Scenario: Run logged\n- **WHEN** x\n#### Scenario: Empty \n"
-    )
+SPEC = """# practice-log
+
+## Purpose
+Keeps the log.
+
+## Requirements
+
+### Requirement: Log
+The log SHALL hold every run.
+
+#### Scenario: Run logged
+- **WHEN** a run ends
+- **THEN** it is logged
+
+#### Scenario: Empty
+- **WHEN** nothing ran
+- **THEN** the log says so
+"""
+
+
+def test_spec_scenarios_come_from_openspec(tmp_path: Path) -> None:
+    """Spec scenarios are read per capability, as `openspec show` parses them."""
+    spec = tmp_path / "openspec/specs/practice-log/spec.md"
+    spec.parent.mkdir(parents=True)
+    spec.write_text(SPEC)
 
     assert spec_scenarios(tmp_path) == [
         Scenario("practice-log", "Run logged"),
         Scenario("practice-log", "Empty"),
     ]
+
+
+def test_without_openspec_says_how_to_get_it(tmp_path: Path) -> None:
+    """A missing `openspec` command is a clear failure, not a traceback."""
+    with pytest.raises(RuntimeError, match="npm install -g @fission-ai/openspec"):
+        spec_scenarios(tmp_path, openspec="no-such-openspec")
 
 
 def test_tags_are_read_from_the_tests(tmp_path: Path) -> None:
@@ -74,8 +99,6 @@ def test_check_passes_when_all_match() -> None:
 
 def test_every_scenario_has_a_test() -> None:
     """Every scenario in openspec/specs has a test, and every tag names one."""
-    problems = check(
-        specs=spec_scenarios(ROOT / "openspec/specs"), tags=tagged_scenarios(ROOT / "tests")
-    )
+    problems = check(specs=spec_scenarios(ROOT), tags=tagged_scenarios(ROOT / "tests"))
 
     assert not problems, "\n".join(problems)
